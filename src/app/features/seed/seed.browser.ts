@@ -37,9 +37,9 @@ const WALKS: WalksWithoutPlaceAnswer = {
   ],
 }
 
-async function review(page: Page): Promise<void> {
+async function review(page: Page, walks = WALKS): Promise<void> {
   await answer(page, 'GET', '/seed/places', PLACES)
-  await answer(page, 'GET', '/seed/walks-without-place', WALKS)
+  await answer(page, 'GET', '/seed/walks-without-place', walks)
   await answer(page, 'GET', `/seed/places/${id(1)}/matches`, MATCHES)
   await page.goto('/places/seed')
   await expect(page.getByRole('heading', { name: 'Places you already knew' })).toBeVisible()
@@ -106,4 +106,29 @@ test('a walk with no place is attached to one found by its name', async ({ page 
   await sheet.getByRole('textbox', { name: 'Find a place' }).fill('bridge')
   await expect(sheet.getByRole('button', { name: /Sample Timber Bridge/ })).toBeVisible()
   await shot(page, WHERE, 'seed-attach')
+})
+
+test('a walk rated never again asks before it takes its place off the list, and Undo takes it back', async ({ page }) => {
+  await review(page, { walks: [{ ...WALKS.walks[0]!, rating: 'never-again' }] })
+  const sent: unknown[] = []
+  await page.route(`**/api/v1/seed/walks/${id(30)}/place`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: WALKS })
+  })
+  await page.getByRole('radio', { name: /No place/ }).click()
+  await page.getByRole('button', { name: 'Attach to a place' }).click()
+  await page.getByRole('textbox', { name: 'Find a place' }).fill('bridge')
+  await page.getByRole('button', { name: /Sample Timber Bridge/ }).click()
+  const ask = page.getByRole('dialog', { name: 'Never go back to Sample Timber Bridge?' })
+  await expect(ask).toBeVisible()
+  await shot(page, WHERE, 'seed-attach-never')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toHaveCount(0)
+  expect(sent).toEqual([])
+
+  await page.getByRole('button', { name: /Sample Timber Bridge/ }).click()
+  await ask.getByRole('button', { name: 'Attach and retire' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => sent).toEqual([{ place_id: expect.any(String) as unknown }, { place_id: null }])
 })

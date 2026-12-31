@@ -2,13 +2,14 @@
 // walk was. Each asks one thing.
 import { MapPinCheckInside } from 'lucide-react'
 import { useState } from 'react'
+import type { PlaceRowView } from '../../../shared/contracts/places.ts'
 import type { SeedMatch, SeedPlace, WalkWithoutPlace } from '../../../shared/contracts/seed.ts'
 import { AccessBadge, AlreadyBeenBadge, Badge, DogsBadge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Card.tsx'
 import { MapView } from '../../ui/MapView.tsx'
 import { tagIcon } from '../../ui/PlaceMark.tsx'
-import { Sheet } from '../../ui/Sheet.tsx'
+import { ConfirmSheet, Sheet } from '../../ui/Sheet.tsx'
 import { Loaded, Skeleton } from '../../ui/States.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { type DroppedPin, PinDrop } from '../places/PinDrop.tsx'
@@ -122,24 +123,33 @@ export function PinSheet({ seed, onClose }: { seed: SeedPlace; onClose: () => vo
 export function AttachSheet({ walk, onClose }: { walk: WalkWithoutPlace; onClose: () => void }) {
   const attach = useAttachWalk()
   const toast = useToast()
+  // A walk rated never again takes its place off the list, so that is asked first.
+  const [asked, setAsked] = useState<PlaceRowView | null>(null)
+  const tie = (place: PlaceRowView) => {
+    if (attach.isPending) return
+    attach.mutate(
+      { walkId: walk.id, placeId: place.id },
+      {
+        onSuccess: () => {
+          toast({ text: copy.attached(place.name), onUndo: () => attach.mutate({ walkId: walk.id, placeId: null }) })
+          onClose()
+        },
+        onError: () => setAsked(null),
+      },
+    )
+  }
   return (
-    <Sheet open onClose={onClose} title={copy.attachTitle}>
-      <p className="m-0 border-l-3 border-beam pl-4 text-lead text-soft [overflow-wrap:anywhere]">{walk.memo}</p>
-      <PlaceFinder
-        onPick={(place) => {
-          if (attach.isPending) return
-          attach.mutate(
-            { walkId: walk.id, placeId: place.id },
-            {
-              onSuccess: () => {
-                toast({ text: copy.attached(place.name), onUndo: () => attach.mutate({ walkId: walk.id, placeId: null }) })
-                onClose()
-              },
-            },
-          )
-        }}
-      />
-      {attach.isError && <Notice tone="stop">{attach.error.message}</Notice>}
-    </Sheet>
+    <>
+      <Sheet open onClose={onClose} title={copy.attachTitle}>
+        <p className="m-0 border-l-3 border-beam pl-4 text-lead text-soft [overflow-wrap:anywhere]">{walk.memo}</p>
+        <PlaceFinder onPick={walk.rating === 'never-again' ? setAsked : tie} />
+        {attach.isError && <Notice tone="stop">{attach.error.message}</Notice>}
+      </Sheet>
+      {asked && (
+        <ConfirmSheet open danger title={copy.neverTitle(asked.name)} confirm={copy.attachNeverYes} busy={attach.isPending} onClose={() => setAsked(null)} onConfirm={() => tie(asked)}>
+          {copy.attachNeverBody}
+        </ConfirmSheet>
+      )}
+    </>
   )
 }

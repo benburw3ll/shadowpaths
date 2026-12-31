@@ -75,7 +75,7 @@ node cli/index.ts seed-load "<file>" --remote
 
 It checks the whole file before it writes. A record it can't take is refused by its position in the file, counted from 1, and holds up no other. Put it right and run the command again: a second load adds only what is not there.
 
-`--remote` is the hosted database, the one the app uses. Without it the seed goes to this checkout's local database, which is for invented places.
+`--remote` is the hosted database, the one the app uses. `--local` is this checkout's own database, which is for invented places only. The command takes one of the two and does nothing without it, so a list of real places never lands in a checkout by mistake.
 
 Then add its names to the list that keeps real place names out of commits:
 

@@ -1,6 +1,6 @@
 // A seed from its file to the hosted database, with a stand-in for wrangler over a real SQLite with
 // the real migrations. The file sits in a throwaway private folder, as the owner's does.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -160,14 +160,24 @@ describe('pnpm sp seed-load', () => {
     writeFileSync(join(inside, 'known.json'), EXAMPLE)
     writeFileSync(join(checkout.privateDir, 'broken.json'), '{ "records": [ Mock Private Words')
     writeFileSync(join(checkout.privateDir, 'other.json'), '["Mock Private Words"]')
-    await expect(run(load)).rejects.toThrow('There is no default')
+    await expect(run(load, '--remote')).rejects.toThrow('There is no default')
     await expect(run(load, join(inside, 'known.json'), '--remote')).rejects.toThrow('inside a checkout')
-    await expect(run(load, join(inside, 'not-there.json'))).rejects.toThrow('inside a checkout')
-    await expect(run(load, 'nothing.json')).rejects.toThrow('no such file')
-    await expect(run(load, 'other.json')).rejects.toThrow('not a seed')
-    const reason: Error = await run(load, 'broken.json').then(() => expect.fail('it was taken'), (error: Error) => error)
+    await expect(run(load, join(inside, 'not-there.json'), '--remote')).rejects.toThrow('inside a checkout')
+    await expect(run(load, 'nothing.json', '--remote')).rejects.toThrow('no such file')
+    await expect(run(load, 'other.json', '--remote')).rejects.toThrow('not a seed')
+    const reason: Error = await run(load, 'broken.json', '--remote').then(() => expect.fail('it was taken'), (error: Error) => error)
     expect(reason.message).toContain('not valid JSON')
     expect(reason.message).not.toContain('Mock')
+    expect(rows('SELECT id FROM places')).toEqual([])
+  })
+
+  it('writes nowhere until it is told which database, and never to the checkout by default', async () => {
+    for (const flags of [[], ['--dry-run'], ['--remote', '--local']]) {
+      const { io, calls } = checkout.io({ onRun: wrangler })
+      await expect(load.run(['known.json', ...flags], io)).rejects.toThrow('Say which database')
+      expect(calls).toEqual([])
+    }
+    expect(existsSync(join(checkout.root, '.dev-home'))).toBe(false)
     expect(rows('SELECT id FROM places')).toEqual([])
   })
 

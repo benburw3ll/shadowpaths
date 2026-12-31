@@ -4,7 +4,7 @@ import { call } from '../../../../tests/worker/app.ts'
 import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { SeedMatchesAnswer, type SeedPlace, SeedPlacesAnswer, WalksWithoutPlaceAnswer, isSettled } from '../../../shared/contracts/seed.ts'
 import { foldName, likeNames } from '../../core/duplicates.ts'
-import { createPlace, writesOf } from '../../core/places.ts'
+import { changePlace, createPlace, retire, writesOf } from '../../core/places.ts'
 import { applyWrites, insertRow } from '../../core/writes.ts'
 import { FILLER, foldSql } from './review.ts'
 
@@ -116,6 +116,8 @@ describe('a match', () => {
       ['Café Ruins', 'Café Ruins'],
       ['Demo & Sons (Kiln)', 'demo sons kiln'],
       ['A Mill of the Example', 'Mill Example'],
+      ['Mock Mill?', 'Mock Mill'],
+      ['\u201cDemo\u201d Kiln [old] {east}\u2026', 'demo kiln old east'],
     ] as const
     for (const [a, b] of pairs) {
       expect(likeNames(a, b), a).toBe(true)
@@ -131,6 +133,17 @@ describe('a pin', () => {
     expect(after!.place).toMatchObject({ state: 'candidate', located: true })
     expect(await rowsOf(`SELECT source, value FROM checks WHERE place_id = ? AND fact = 'location'`, SCHOOL)).toEqual([{ source: 'owner', value: '30.44000,-39.61000' }])
     expect((await send('PUT', `/places/${SCHOOL}/location`, { lat: 30.44 })).status).toBe(400)
+    // It has one now, with parking that may be known for it, so it is moved on the place's own page.
+    expect((await send('PUT', `/places/${SCHOOL}/location`, { lat: 30.45, lon: -39.61 })).status).toBe(409)
+  })
+
+  it('is refused beside a place of the same name, one that is private too', async () => {
+    const twin = await twinOfTheSchool()
+    const beside = { lat: 30.6103, lon: -39.5201 }
+    expect((await send('PUT', `/places/${SCHOOL}/location`, beside)).status).toBe(409)
+    await changePlace(env.DB, twin, AT, (draft) => retire(draft, 'private', { source: 'owner', checked_at: AT }))
+    expect((await send('PUT', `/places/${SCHOOL}/location`, beside)).status).toBe(409)
+    expect(await placeRow(SCHOOL)).toMatchObject({ state: 'unlocated' })
   })
 })
 
@@ -148,5 +161,30 @@ describe('a walk with no place', () => {
     await send('PUT', `/walks/${MEMO_WALK}/place`, { place_id: SCHOOL })
     expect(WalksWithoutPlaceAnswer.parse(await (await send('PUT', `/walks/${MEMO_WALK}/place`, { place_id: null })).json()).walks).toHaveLength(1)
     expect((await send('PUT', `/walks/${MEMO_WALK}/place`, { place_id: placeId('Testbury Quarry') })).status).toBe(409)
+  })
+
+  it('takes its place off the list when it is rated never again, and gives it back when it leaves', async () => {
+    const rate = (walk: string) => insertRow('cards', { walk_id: walk, rating: 'never-again', created_at: AT, updated_at: AT })
+    await applyWrites(env.DB, [rate(MEMO_WALK)])
+    const tie = async (place_id: string | null) => expect((await send('PUT', `/walks/${MEMO_WALK}/place`, { place_id })).status).toBe(200)
+    const out = { state: 'retired', retired_reason: 'never-again' }
+    const before = await placeRow(QUARRY)
+    expect(before).toMatchObject({ state: 'checked' })
+
+    await tie(QUARRY)
+    await tie(QUARRY)
+    expect(await placeRow(QUARRY)).toMatchObject(out)
+    await tie(SCHOOL)
+    expect(await placeRow(QUARRY)).toEqual(before)
+    expect(await placeRow(SCHOOL)).toMatchObject(out)
+    await tie(null)
+    expect(await placeRow(SCHOOL)).toMatchObject({ state: 'unlocated', retired_reason: null })
+
+    // Another walk there that says the same keeps the place out.
+    await tie(SCHOOL)
+    const other = fixtureId('walk', 900)
+    await applyWrites(env.DB, [insertRow('walks', { id: other, place_id: SCHOOL, origin: 'log', walked_on: '2026-11-01', created_at: AT }), rate(other)])
+    await tie(null)
+    expect(await placeRow(SCHOOL)).toMatchObject(out)
   })
 })

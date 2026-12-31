@@ -3,18 +3,21 @@
 // again adds nothing that is there already.
 import { CommandError, defineCommand } from '../lib/command.ts'
 
-const FLAGS = ['--remote', '--dry-run']
+const FLAGS = ['--remote', '--local', '--dry-run']
 
 /** The most refused records that are listed one by one. */
 const LISTED = 40
 
 export const command = defineCommand({
-  about: 'Load places already known from a seed file. --dry-run only counts; --remote is the hosted database.',
-  usage: '<path> [--dry-run] [--remote]',
+  about: 'Load places already known from a seed file: --remote into the hosted database, --local into this checkout. --dry-run only counts.',
+  usage: '<path> --remote|--local [--dry-run]',
   async run(args, io) {
     const flags = args.filter((arg) => arg.startsWith('--'))
     const [path, ...rest] = args.filter((arg) => !arg.startsWith('--'))
-    if (flags.some((flag) => !FLAGS.includes(flag)) || rest.length > 0) throw new CommandError('seed-load takes one path, --dry-run and --remote. Put quotes round a path with a space in it.')
+    if (flags.some((flag) => !FLAGS.includes(flag)) || rest.length > 0) throw new CommandError('seed-load takes one path, --remote or --local, and --dry-run. Put quotes round a path with a space in it.')
+    // A list of real places must never land in a checkout because a word was left out (docs/adr/0002).
+    const remote = flags.includes('--remote')
+    if (remote === flags.includes('--local')) throw new CommandError('Say which database. --remote is the hosted one, where real places go. --local is in this checkout, and is for invented places only.')
     const { checkRecords, readSeedFile, seedPath } = await import('../seed/read.ts')
     const seed = checkRecords(readSeedFile(await seedPath(io, path)))
 
@@ -23,7 +26,6 @@ export const command = defineCommand({
       if (n > 0) line(n, what)
     }
 
-    const remote = flags.includes('--remote')
     const dryRun = flags.includes('--dry-run')
     const { openDatabase } = await import('../lib/d1.ts')
     const { loadSeed } = await import('../seed/load.ts')
@@ -50,6 +52,5 @@ export const command = defineCommand({
     for (const { position, why } of seed.refused.slice(0, LISTED)) io.out(`Record ${position} ${why}.`)
     if (seed.refused.length > LISTED) io.out(`And ${seed.refused.length - LISTED} more.`)
     if (seed.refused.length > 0) io.out('Put those right in the file and run it again: what is loaded stays as it is.')
-    if (!remote) io.out('The local database is for invented places. A list of real ones goes to the hosted one, with --remote.')
   },
 })

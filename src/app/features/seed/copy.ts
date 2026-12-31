@@ -59,6 +59,8 @@ export const copy = {
   attach: 'Attach to a place',
   attachTitle: 'Which place was it?',
   attached: (name: string) => `Attached to ${name}`,
+  attachNeverBody: 'You rated this walk never again, so the place is retired and will not come up again.',
+  attachNeverYes: 'Attach and retire',
 
   // Nothing there
   emptyTitle: 'Nothing is loaded',

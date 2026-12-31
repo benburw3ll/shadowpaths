@@ -6,11 +6,11 @@ import { type Context, Hono } from 'hono'
 import { Id, LatLon, type Rating } from '../../../shared/contracts/core.ts'
 import { AttachWalk, MatchChoice, type SeedMatchesAnswer, type SeedPlacesAnswer, SetWalked, type WalksWithoutPlaceAnswer } from '../../../shared/contracts/seed.ts'
 import { type PlaceRow, PlaceRuleError, changePlace, setFact } from '../../core/places.ts'
-import { applyWrites } from '../../core/writes.ts'
 import type { AppEnv } from '../../env.ts'
 import { readBody } from '../../lib/body.ts'
 import { conflict, notFound } from '../../lib/errors.ts'
-import { acceptMatch, attachWalk, refuseMatch, seedMatches, seedPlaces, setWalked, walksWithoutPlace } from './review.ts'
+import { refuseTwin } from '../places/near.ts'
+import { acceptMatch, moveWalk, refuseMatch, seedMatches, seedPlaces, setWalked, walksWithoutPlace } from './review.ts'
 
 export const routes = new Hono<AppEnv>()
 
@@ -61,11 +61,13 @@ routes.post('/places/:id/refuse-match', async (c) => {
   return answerFor(c, place.id)
 })
 
-/** A pin the owner dropped. The place is a candidate from then on. */
+/** A pin the owner dropped, on a place that had none. It is a candidate from then on. */
 routes.put('/places/:id/location', async (c) => {
   const place = await seededPlace(c)
   const point = await readBody(c, LatLon)
   if (place.state === 'retired') throw conflict('That place is retired. Bring it back first.')
+  if (place.lat !== null) throw conflict('That place is on the map already. Its own page can move the pin.')
+  await refuseTwin(c.env.DB, place, point)
   const at = now()
   await changePlace(c.env.DB, place.id, at, (draft) => setFact(draft, { fact: 'location', value: point, source: 'owner', checked_at: at, evidence_note: 'A pin the owner dropped.' }))
   return answerFor(c, place.id)
@@ -76,17 +78,16 @@ routes.get('/walks-without-place', async (c) => c.json({ walks: await walksWitho
 /** Ties a walk to a place, or takes it off again. It answers with the walks still without one. */
 routes.put('/walks/:id/place', async (c) => {
   const id = Id.safeParse(c.req.param('id'))
-  const walk = id.success ? await c.env.DB.prepare(`SELECT w.id, w.memo, c.rating FROM walks w LEFT JOIN cards c ON c.walk_id = w.id WHERE w.id = ? AND w.origin = 'seed'`).bind(id.data).first<{ id: string; memo: string | null; rating: Rating | null }>() : null
+  const walk = id.success ? await c.env.DB.prepare(`SELECT w.id, w.place_id, w.memo, c.rating FROM walks w LEFT JOIN cards c ON c.walk_id = w.id WHERE w.id = ? AND w.origin = 'seed'`).bind(id.data).first<{ id: string; place_id: string | null; memo: string | null; rating: Rating | null }>() : null
   if (walk === null) throw notFound('There is no such walk.')
   const { place_id } = await readBody(c, AttachWalk)
   if (place_id === null) {
     if (walk.memo === null) throw conflict('That walk has no words of its own, so it needs its place.')
-    await applyWrites(c.env.DB, [{ sql: 'UPDATE walks SET place_id = NULL, parking_spot_id = NULL WHERE id = ?', params: [walk.id] }])
-  } else {
+  } else if (place_id !== walk.place_id) {
     const place = await c.env.DB.prepare('SELECT state FROM places WHERE id = ?').bind(place_id).first<Pick<PlaceRow, 'state'>>()
     if (place === null) throw notFound('There is no such place.')
     if (place.state === 'retired') throw conflict('That place is retired. Choose another, or bring it back first.')
-    await attachWalk(c.env.DB, walk, place_id, now())
   }
+  await moveWalk(c.env.DB, walk, place_id, now())
   return c.json({ walks: await walksWithoutPlace(c.env.DB) } satisfies WalksWithoutPlaceAnswer)
 })

@@ -3,7 +3,7 @@
 import type { Rating } from '../../../shared/contracts/core.ts'
 import type { SeedMatch, SeedPlace, SetWalked, WalkWithoutPlace } from '../../../shared/contracts/seed.ts'
 import { newId } from '../../../shared/ids.ts'
-import { likeNames } from '../../core/duplicates.ts'
+import { foldName } from '../../core/duplicates.ts'
 import { WALKED_SQL } from '../../core/pickable.ts'
 import { type PeopleAnswer, type PlaceDraft, type PlaceMove, bringBack, changePlace, isolatedFromCards, loadPlace, mergeInto, recheckState, retire, setFact, writesOf } from '../../core/places.ts'
 import { type Db, type SqlValue, type Write, applyWrites } from '../../core/writes.ts'
@@ -20,12 +20,12 @@ export const FILLER = ['the', 'a', 'an', 'of', 'at', 'in', 'on', 'and', 'near']
 
 /**
  * A name in SQL with no case, marks, filler words or spaces. It is a first cut that lets one read of
- * the list serve every name at once: `likeNames` has the last word. It leaves accents as they are.
+ * the list serve every name at once: `foldName` has the last word. It leaves accents as they are.
  */
 export function foldSql(column: string): string {
   const swap = (sql: string, from: string, to: string) => `replace(${sql}, '${from.replaceAll("'", "''")}', '${to}')`
   let sql = ["'", '\u2018', '\u2019'].reduce((text, mark) => swap(text, mark, ''), `lower(${column})`)
-  sql = [...'-.,&/()"#!:;+*\u2013\u2014'].reduce((text, mark) => swap(text, mark, ' '), sql)
+  sql = [...'-.,&/()"#!:;+*?[]{}\u2013\u2014\u201c\u201d\u2026'].reduce((text, mark) => swap(text, mark, ' '), sql)
   sql = [...FILLER, ...FILLER].reduce((text, word) => swap(text, ` ${word} `, ' '), swap(swap(`(' ' || ${sql} || ' ')`, '  ', ' '), '  ', ' '))
   return swap(sql, ' ', '')
 }
@@ -43,14 +43,27 @@ interface NamedPlace {
 async function matchesFor<Extra extends object>(db: Db, places: readonly NamedPlace[], extraColumns = ''): Promise<Map<string, (NamedPlace & Extra)[]>> {
   if (places.length === 0) return new Map()
   const [near, refused] = await Promise.all([
+    // Each side is folded in a step of its own: a fold inside a condition is deeper than D1 takes.
     db
-      .prepare(`SELECT p.id, p.name ${extraColumns} FROM places p WHERE p.state IN ('candidate', 'checked') AND ${foldSql('p.name')} IN (SELECT ${foldSql('value')} FROM json_each(?)) ORDER BY p.id`)
+      .prepare(
+        `WITH wanted AS MATERIALIZED (SELECT ${foldSql('value')} AS folded FROM json_each(?)),
+              named AS MATERIALIZED (SELECT id, ${foldSql('name')} AS folded FROM places WHERE state IN ('candidate', 'checked'))
+         SELECT p.id, p.name ${extraColumns} FROM named n JOIN places p ON p.id = n.id WHERE n.folded IN (SELECT folded FROM wanted) ORDER BY p.id`,
+      )
       .bind(JSON.stringify([...new Set(places.flatMap((place) => [place.name, withoutAccents(place.name)]))]))
       .all<NamedPlace & Extra>(),
     db.prepare(`SELECT p.id, c.value FROM places p JOIN checks c ON c.place_id = p.id AND c.fact = 'location' WHERE ${BY_NAME_ALONE_SQL}`).bind().all<{ id: string; value: string }>(),
   ])
   const no = new Set(refused.results.map((row) => `${row.id} ${row.value}`))
-  return new Map(places.map((place) => [place.id, near.results.filter((other) => likeNames(place.name, other.name) && !no.has(`${place.id} ${refusal(other.id)}`))]))
+  // Each name is folded once. Every place against every match would take too long for one request.
+  const byName = new Map<string, (NamedPlace & Extra)[]>()
+  for (const other of near.results) {
+    const name = foldName(other.name)
+    const alike = byName.get(name)
+    if (alike) alike.push(other)
+    else if (name !== '') byName.set(name, [other])
+  }
+  return new Map(places.map((place) => [place.id, (byName.get(foldName(place.name)) ?? []).filter((other) => !no.has(`${place.id} ${refusal(other.id)}`))]))
 }
 
 interface SeedRow {
@@ -200,8 +213,22 @@ export async function walksWithoutPlace(db: Db): Promise<WalkWithoutPlace[]> {
   return results
 }
 
-/** Ties a walk of the seed to a place. One that was rated never again retires the place. */
-export async function attachWalk(db: Db, walk: { id: string; rating: Rating | null }, placeId: string, at: string): Promise<PlaceDraft | null> {
-  const move: PlaceMove = (draft) => (walk.rating === 'never-again' ? retire(draft, 'never-again', { source: 'owner', checked_at: at }) : draft)
-  return changePlace(db, placeId, at, move, [{ sql: 'UPDATE walks SET place_id = ? WHERE id = ?', params: [placeId, walk.id] }])
+/**
+ * Ties a walk of the seed to a place, or with null takes it off the one it has. A walk rated never
+ * again retires the place it goes to. The place it leaves comes back, unless another walk there says
+ * the same.
+ */
+export async function moveWalk(db: Db, walk: { id: string; place_id: string | null; rating: Rating | null }, to: string | null, at: string): Promise<void> {
+  if (walk.place_id === to) return
+  const neverAgain = walk.rating === 'never-again'
+  const writes: Write[] = [{ sql: 'UPDATE walks SET place_id = ?, parking_spot_id = NULL WHERE id = ?', params: [to, walk.id] }]
+  if (neverAgain && walk.place_id !== null) {
+    const [left, another] = await Promise.all([
+      loadPlace(db, walk.place_id),
+      db.prepare(`SELECT 1 AS yes FROM walks w JOIN cards c ON c.walk_id = w.id WHERE w.place_id = ? AND w.id <> ? AND c.rating = 'never-again' LIMIT 1`).bind(walk.place_id, walk.id).first(),
+    ])
+    if (left?.place.retired_reason === 'never-again' && another === null) writes.push(...writesOf(bringBack(left, at)))
+  }
+  if (to === null) await applyWrites(db, writes)
+  else await changePlace(db, to, at, (draft) => (neverAgain ? retire(draft, 'never-again', { source: 'owner', checked_at: at }) : draft), writes)
 }

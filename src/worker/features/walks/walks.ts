@@ -164,12 +164,14 @@ export async function removeWalk(db: Db, id: string, now: Date): Promise<void> {
   await applyWrites(db, [...gone, ...writesOf(draft)])
 }
 
+/** The place that was added with this walk, while nobody has said or found anything else about it. */
 async function placeThatCameWith(db: Db, walk: WalkRow): Promise<string | null> {
   const place = await db
     .prepare(
       `SELECT p.id FROM places p
         WHERE p.id = ? AND p.source = 'owner' AND p.created_at = ? AND p.source_ref IS NULL
           AND NOT EXISTS (SELECT 1 FROM walks x WHERE x.place_id = p.id AND x.id <> ?)
+          AND NOT EXISTS (SELECT 1 FROM checks x WHERE x.place_id = p.id AND x.source <> 'card' AND x.fact <> 'state' AND x.checked_at <> p.created_at)
           AND NOT EXISTS (SELECT 1 FROM parking_spots x WHERE x.place_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM place_tags x WHERE x.place_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM place_sources x WHERE x.place_id = p.id)

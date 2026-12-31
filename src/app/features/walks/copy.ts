@@ -35,7 +35,7 @@ export const copy = {
   delete: 'Delete the walk',
   deleteTitle: 'Delete this walk?',
   deleteConfirm: 'Delete the walk',
-  deleteAbout: 'The walk, its card and its note go for good. What the card changed about the place goes back to how it was.',
+  deleteAbout: 'The walk, its card and its note go for good, and what the card changed about the place is put back. A place you added with this walk goes too, unless more is known about it.',
   deleteAboutRetired: 'The walk, its card and its note go for good. The place still will not show again: bring it back first if you want it.',
   deleted: 'Walk deleted',
 

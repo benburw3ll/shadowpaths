@@ -5,7 +5,7 @@ import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { type CardAnswers, PlaceSearchAnswer, type WalkInput, WalkPlace, WalkList, WalkMap, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
 import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
-import type { SpotRow } from '../../core/places.ts'
+import { type SpotRow, changePlace, setFact } from '../../core/places.ts'
 
 const MILL = placeId('Example Mill Ruins')
 
@@ -89,6 +89,15 @@ describe('taking a walk back', () => {
     for (const id of [known, fresh, fresh]) expect((await call(`/api/v1/walks/${id}`, { method: 'DELETE' })).status).toBe(200)
     expect(await counts()).toMatchObject({ walks: before.walks, cards: before.cards, places: before.places })
     expect((await call(`/api/v1/walks/${fresh}`)).status).toBe(404)
+  })
+
+  it('keeps a place that came with the walk once the owner has said more about it', async () => {
+    const [id, place] = [newId(), newId()]
+    await saved(id, walk({ place_id: null, new_place: { id: place, name: 'Sample Weir', at: null } }))
+    const later = new Date(Date.now() + 60_000).toISOString()
+    await changePlace(env.DB, place, later, (draft) => setFact(draft, { fact: 'location', value: { lat: 30.61, lon: -39.52 }, source: 'owner', checked_at: later }))
+    expect((await call(`/api/v1/walks/${id}`, { method: 'DELETE' })).status).toBe(200)
+    expect(await rowsOf('SELECT name, state FROM places WHERE id = ?', place)).toEqual([{ name: 'Sample Weir', state: 'candidate' }])
   })
 
   it('leaves a walk from the seed where it is', async () => {

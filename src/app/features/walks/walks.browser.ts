@@ -255,3 +255,33 @@ test('with no walks yet, the log offers to log one', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Log a walk' })).toBeInViewport({ ratio: 1 })
   await shot(page, 'features/walks', 'no-walks')
 })
+
+test('the map of the walks opens fitted to its pins', async ({ page }, { project }) => {
+  const { places } = (await (await page.request.get('/api/v1/walks/map')).json()) as { places: { lat: number; lon: number }[] }
+  expect(places.length).toBeGreaterThan(2)
+  /** Where each pin's foot stands on the map, from 0 to 1 across and down. */
+  const pinsOnTheMap = async (count: number) => {
+    await page.goto('/walks')
+    if (project.name === 'phone') await page.getByRole('tab', { name: 'Map' }).click()
+    const map = page.getByRole('group', { name: 'Map of the places you have walked' })
+    await expect(map).toHaveAttribute('aria-busy', 'false')
+    const pins = map.locator('.maplibregl-marker')
+    await expect(pins).toHaveCount(count)
+    const on = (await map.boundingBox())!
+    return Promise.all(
+      (await pins.all()).map(async (pin) => {
+        const { x, y, width, height } = (await pin.boundingBox())!
+        return { across: (x + width / 2 - on.x) / on.width, down: (y + height - on.y) / on.height }
+      }),
+    )
+  }
+  const inView = (at: { across: number; down: number }) => at.across > 0 && at.across < 1 && at.down > 0 && at.down < 1
+  expect((await pinsOnTheMap(places.length)).every(inView)).toBe(true)
+
+  // Two places a kilometre apart: on a map of the whole region they would stand on one another.
+  const near = [{ ...places[0]!, lat: 30.5, lon: -39.5 }, { ...places[1]!, lat: 30.51, lon: -39.49 }]
+  await answer(page, 'GET', '/walks/map', { places: near })
+  const [a, b] = await pinsOnTheMap(2)
+  expect([a!, b!].every(inView)).toBe(true)
+  expect(Math.max(Math.abs(a!.across - b!.across), Math.abs(a!.down - b!.down))).toBeGreaterThan(0.4)
+})

@@ -87,11 +87,22 @@ async function standing(db: Db, settings: Settings, model: string, mode: string)
   return null
 }
 
+/** Past its time a dig is over, but a request that is under way is waited for this long, to know its cost. */
+export const PATIENCE_MS = 15 * 60_000
+
 /** Why a dig may not start now, or null when it may (rules 1, 3, 6, 7, 9 and 10). */
 export async function refusalFor(db: Db, settings: Settings, at: Date): Promise<DigRefusal | null> {
   const stands = await standing(db, settings, settings['ai.dig_model'], settings['ai.dig_mode'])
   if (stands !== null) return stands
-  const running = await db.prepare("SELECT 1 AS one FROM digs WHERE status IN ('queued', 'running', 'checking') LIMIT 1").bind().first()
+  // A dig that ran out of time still holds the place of the next one while its request may be open.
+  const open_since = new Date(at.getTime() - settings['ai.dig_timeout_min'] * 60_000 - PATIENCE_MS).toISOString()
+  const running = await db
+    .prepare(
+      `SELECT 1 AS one FROM digs WHERE status IN ('queued', 'running', 'checking')
+          OR (fail_reason = 'timeout' AND created_at > ? AND id IN (SELECT dig_id FROM ai_ledger WHERE state = 'pending')) LIMIT 1`,
+    )
+    .bind(open_since)
+    .first()
   if (running !== null) return 'busy'
   return (await spentIn(db, monthOf(at))) + reserveOf(settings) > capOf(settings)! ? 'cap' : null
 }

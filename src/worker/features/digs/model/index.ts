@@ -11,6 +11,7 @@ import { fakeModelClient } from './fake.ts'
 import { budgetOf, costOf, holdFor, refusalFor, settle, spentOn } from './ledger.ts'
 import { type ModelAnswer, ModelCallError, type ModelClient, type ModelRequest, type ModelUsage } from './types.ts'
 
+export { PATIENCE_MS } from './ledger.ts'
 export type { ModelAnswer, ModelRequest } from './types.ts'
 
 /**

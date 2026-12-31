@@ -2,8 +2,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDatabase, env } from '../../../../../tests/worker/db.ts'
 import { AT, SAMPLE_REQUEST, addDig, addSpend, ledger, recordProviderLimit, setSetting } from '../testing.ts'
+import { AiPrices } from '../../../../shared/settings/ai.ts'
+import { loadSettings } from '../../../lib/settings.ts'
 import { fakeModelClient } from './fake.ts'
 import { budget, callModel, canStartDig } from './index.ts'
+import { holdFor } from './ledger.ts'
 import { ModelCallError } from './types.ts'
 
 const now = new Date(AT)
@@ -121,6 +124,40 @@ describe('the ten rules', () => {
     await addDig('failed')
     await addDig('refused')
     expect(await why()).toBeNull()
+  })
+
+  it('7: a dig that ran out of time holds up the next one while its request may still be open', async () => {
+    const minutes = (n: number) => new Date(now.getTime() - n * 60_000).toISOString()
+    const late = await addDig('failed', { fail_reason: 'timeout', created_at: minutes(16) })
+    // Settled: it is over, and the next may start.
+    await addSpend(late, 1)
+    expect(await why()).toBeNull()
+    await addSpend(late, 1, { state: 'pending' })
+    expect(await why()).toBe('busy')
+    // Fifteen minutes past its time the request has been given up, and its row goes on counting.
+    expect(await why(new Date(now.getTime() + 15 * 60_000))).toBeNull()
+  })
+
+  it('3 and 7: of two requests at once, only the one that fits under the cap is held', async () => {
+    // Twelve dollars spent, none of it by a dig that went past the reserve: eight are left.
+    for (let n = 0; n < 3; n++) await addSpend(await addDig(), 4)
+    const digs = [await addDig('running'), await addDig('running')]
+    const settings = await loadSettings(env.DB)
+    const held = await Promise.all(digs.map((dig) => holdFor(env.DB, settings, dig, SAMPLE_REQUEST, now)))
+    expect(held.filter((one) => one === 'cap')).toHaveLength(1)
+    expect(held.filter((one) => typeof one !== 'string')).toMatchObject([{ held_micro_usd: 5_000_000 }])
+    expect((await ledger()).filter((row) => row.state === 'pending')).toHaveLength(1)
+  })
+
+  it('6: a price of nothing is not a price', async () => {
+    const model = { input_per_mtok_usd: 4, output_per_mtok_usd: 20, web_search_per_1000_usd: 10 }
+    const prices = (more: Partial<typeof model>) => ({ read_on: '2026-12-31', models: { 'claude-opus-5-6': { ...model, ...more } } })
+    expect(AiPrices.safeParse(prices({})).success).toBe(true)
+    for (const free of [{ input_per_mtok_usd: 0 }, { output_per_mtok_usd: 0 }, { web_search_per_1000_usd: 0 }]) expect(AiPrices.safeParse(prices(free)).success).toBe(false)
+    // One that got into the database anyway can't be read, so the prices in the code count.
+    await env.DB.prepare("INSERT INTO settings VALUES ('ai.prices', ?, ?)").bind(JSON.stringify(prices({ input_per_mtok_usd: 0, output_per_mtok_usd: 0 })), AT).run()
+    const spent = await callModel(env, await addDig('running'), SAMPLE_REQUEST, { client: fakeModelClient([{}]), now: at })
+    expect(spent).toMatchObject({ ok: true, cost_micro_usd: 900_000 })
   })
 
   it('8: says what is left and about how many digs that is at their average cost', async () => {

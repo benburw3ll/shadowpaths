@@ -6,13 +6,16 @@ import { z } from 'zod'
 import { AiMode } from '../contracts/core.ts'
 import { defineSettings, setting, settingWithoutDefault } from './define.ts'
 
-/** What one model costs, in dollars for a million tokens, and a search in dollars for a thousand. */
+/**
+ * What one model costs, in dollars for a million tokens, and a search in dollars for a thousand. A
+ * price of nothing is refused: it would settle every request at nothing, and the cap would never fill.
+ */
 export const ModelPrice = z.object({
-  input_per_mtok_usd: z.number().min(0),
-  output_per_mtok_usd: z.number().min(0),
+  input_per_mtok_usd: z.number().positive(),
+  output_per_mtok_usd: z.number().positive(),
   cache_read_per_mtok_usd: z.number().min(0).optional(),
   cache_write_per_mtok_usd: z.number().min(0).optional(),
-  web_search_per_1000_usd: z.number().min(0),
+  web_search_per_1000_usd: z.number().positive(),
 })
 export type ModelPrice = z.infer<typeof ModelPrice>
 

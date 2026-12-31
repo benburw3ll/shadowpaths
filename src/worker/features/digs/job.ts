@@ -9,7 +9,7 @@ import { logLine } from '../../lib/log.ts'
 import { loadSettings } from '../../lib/settings.ts'
 import { findsIn, research } from './answer.ts'
 import { type CheckDeps, type CheckInput, type RawFind, lookAtFinds, saveFinds } from './checks.ts'
-import { type CallOptions, answersAreSet, costOfDig } from './model/index.ts'
+import { type CallOptions, PATIENCE_MS, answersAreSet, costOfDig } from './model/index.ts'
 import { type Kind, buildDigRequest } from './request.ts'
 import { setDeps } from './set-dig.ts'
 
@@ -34,8 +34,6 @@ const AGAIN = { retries: { limit: 2, delay: 5000 }, timeout: 5 * MINUTE }
 /** How often the map is asked before a dig gives up on finds it can't check, and the wait between. */
 const LOOKS = 2
 const LOOK_WAIT_MS = MINUTE
-/** Past its time a dig is over, but a request that is under way is waited for, to know its cost. */
-const PATIENCE_MS = 15 * MINUTE
 
 type Asked = { ok: true; ask: Ask; region: DigRegion; kinds: Kind[]; read: string[]; finds: RawFind[] } | { ok: false; reason: DigFailure | DigRefusal }
 

@@ -9,9 +9,9 @@ import { type AssessPoint, type Assessment, type CheckResult, LACKS, type LatLon
 import { boxAround, distanceM } from '../../core/geo.ts'
 import { type PlaceDraft, type SpotRow, changePlace, describePlace, lacksOf, loadPlace, putSpot, setFact } from '../../core/places.ts'
 import type { Db } from '../../core/writes.ts'
-import type { DriveTimeSeam } from '../../seams/drive-time/index.ts'
-import type { LandDataSeam, LandUnit } from '../../seams/land-data/index.ts'
-import type { MapDataSeam, MapFeature } from '../../seams/map-data/index.ts'
+import type { DriveTimeSeam } from '../../seams/drive-time/types.ts'
+import type { LandDataSeam, LandUnit } from '../../seams/land-data/types.ts'
+import type { MapDataSeam, MapFeature } from '../../seams/map-data/types.ts'
 import { aroundOf, isCut, mapPage, stateAt } from './around.ts'
 import type { DogRule } from './dogs.ts'
 import type { KindRow } from './kinds.ts'
@@ -151,6 +151,19 @@ const NOT_OURS_TO_JUDGE = new Set(['dig', 'owner', 'card'])
 
 const refOf = (spot: SpotRow) => (spot.source === 'osm' ? spot.source_ref : `spot:${spot.id}`)
 
+/** What the recipe is asked about a place in the list, by its row, its spots and who knows it. */
+export function subjectOf(draft: PlaceDraft, sources: readonly { source: string; source_ref: string; url: string | null }[]): Subject {
+  return {
+    at: { lat: draft.place.lat!, lon: draft.place.lon! },
+    name: draft.place.name,
+    kind: null,
+    // The second way in on one long way has a number after the way's id.
+    own_ref: sources.find(({ source }) => source === 'osm')?.source_ref.replace(/^(\w+\/-?\d+)\/\d+$/, '$1') ?? null,
+    notable: sources.some(isNotable),
+    spots: draft.spots.filter((spot) => spot.source !== 'osm' && !NOT_OURS_TO_JUDGE.has(spot.source)).map((spot) => ({ ref: refOf(spot)!, at: spot, kind: spot.kind, note: spot.note })),
+  }
+}
+
 export async function checkWith(parts: CheckParts, db: Db, placeId: string, at: string): Promise<CheckResult | null> {
   const draft = await loadPlace(db, placeId)
   if (draft === null) return null
@@ -168,15 +181,7 @@ export async function checkWith(parts: CheckParts, db: Db, placeId: string, at: 
   if (features === null || units === null) return answer(draft, false)
 
   const around = aroundOf(point, featuresNear(features, point, radiusOf(parts)))
-  const subject: Subject = {
-    at: point,
-    name: place.name,
-    kind: null,
-    own_ref: sources.results.find(({ source }) => source === 'osm')?.source_ref ?? null,
-    notable: sources.results.some(isNotable),
-    spots: draft.spots.filter((spot) => spot.source !== 'osm' && !NOT_OURS_TO_JUDGE.has(spot.source)).map((spot) => ({ ref: refOf(spot)!, at: spot, kind: spot.kind, note: spot.note })),
-  }
-  const judged = judge(subject, around, units, rulesOf(parts, stateAt(around)))
+  const judged = judge(subjectOf(draft, sources.results), around, units, rulesOf(parts, stateAt(around)))
   const spots = await onTheSameLand(parts, judged, await confirmOnFoot(parts, judged), units)
   const found = finish(judged, spots)
   const changed = await changePlace(db, placeId, at, (now) => writeFound(now, found, { judged, spots, at, search_m: parts.settings.parking_search_m }))

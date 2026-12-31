@@ -11,7 +11,7 @@ import type { LandDataSeam } from './types.ts'
 export type { LandAccess, LandDataSeam, LandUnit } from './types.ts'
 
 export function landDataSeam(env: Env): LandDataSeam {
-  // Written out as well, so a build leaves the invented region behind.
+  // Written out as well, so a build holds no way to the fakes.
   if (import.meta.env.DEV && !callsForReal(env, 'map')) return fakeLandData(sampleLand())
   return padusLandData({
     settings: async () => {

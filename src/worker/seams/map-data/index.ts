@@ -11,7 +11,7 @@ import type { MapDataSeam } from './types.ts'
 export type { MapDataSeam, MapFeature, MapShape } from './types.ts'
 
 export function mapDataSeam(env: Env): MapDataSeam {
-  // Written out as well, so a build leaves the invented region behind.
+  // Written out as well, so a build holds no way to the fakes.
   if (import.meta.env.DEV && !callsForReal(env, 'map')) return fakeMapData(sampleMap())
   return overpassMapData({
     settings: async () => {

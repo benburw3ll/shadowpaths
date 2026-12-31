@@ -80,7 +80,7 @@ function pieces(line: z.infer<typeof Line>): LatLon[][] {
 }
 
 /** A closed way is an area, unless it is a road or a stream that ends where it began. */
-function shapeOf(points: LatLon[], tags: Readonly<Record<string, string>>): MapFeature['shape'] {
+export function shapeOf(points: LatLon[], tags: Readonly<Record<string, string>>): MapFeature['shape'] {
   const closed = points.length > 3 && same(points[0]!, points.at(-1)!)
   const isLine = (tags.highway !== undefined && tags.area !== 'yes') || tags.waterway !== undefined || tags.railway !== undefined || tags.barrier !== undefined
   return closed && !isLine ? { type: 'area', outline: points } : { type: 'line', along: points }

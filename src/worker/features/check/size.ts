@@ -3,7 +3,7 @@
 import type { IsolatedGuess, LandKind } from '../../../shared/contracts/core.ts'
 import { type Around, type Tags, type Thing, gapTo, isPath } from './around.ts'
 import type { Goal } from './foot.ts'
-import { type XY, gap, inside, lengthOf, lengthWhere, nearestOnLine, spotKey } from './geometry.ts'
+import { type XY, gap, lengthOf, lengthWhere, nearestOnLine, spotKey } from './geometry.ts'
 
 /** Paths joined to the way in count this far from the place. */
 const PATHS_WITHIN_M = 400
@@ -35,14 +35,14 @@ function joinedPaths(paths: readonly Thing[], from: readonly XY[]): Thing[] {
 }
 
 /**
- * The metres of mapped path at a place: all of it inside the place's unit of land when that has an
- * outline, else what is joined to the place or its way in and lies within 400 m. A trail that is
+ * The metres of mapped path at a place: all of it on the place's unit of land when that is
+ * known, else what is joined to the place or its way in and lies within 400 m. A trail that is
  * itself the place counts whole. Null when no path is mapped there.
  */
-export function pathMetres(around: Around, goal: Goal, own: Thing | null, wayIn: XY | null, unit: readonly XY[] | null): number | null {
+export function pathMetres(around: Around, goal: Goal, own: Thing | null, wayIn: XY | null, onUnit: ((at: XY) => boolean) | null): number | null {
   const from = [goal.at, ...(wayIn === null ? [] : [wayIn])]
   const near = joinedPaths(around.paths, from).reduce((sum, path) => sum + lengthWhere(path.pts, (at) => gap(at, goal.at) <= PATHS_WITHIN_M), 0)
-  const within = unit === null ? 0 : around.paths.reduce((sum, path) => sum + lengthWhere(path.pts, (at) => inside(at, unit)), 0)
+  const within = onUnit === null ? 0 : around.paths.reduce((sum, path) => sum + lengthWhere(path.pts, onUnit), 0)
   const whole = own !== null && own.form !== 'point' && isPath(own.tags) ? lengthOf(own.pts) : 0
   const metres = Math.round(Math.max(near, within, whole))
   return metres > 0 ? metres : null

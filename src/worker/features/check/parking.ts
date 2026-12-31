@@ -102,11 +102,12 @@ function judge(around: Around, goal: Goal, rules: ParkingRules, onFoot: (from: X
   if (only.on_fast_road) return only
   const way = onFoot(spot.at)
   const way_in = way === null ? null : wayInOf(around, way.along)
-  const beside = (spot.gap_m <= ADJACENT_M || rules.sameLand(spot.at)) && !isCut(around, spot.at, nearestPart(goal, spot.at), goal.own_ref)
-  // Right beside it the walk is the straight line; across a park it is the path, where one is mapped.
-  const walk_m = spot.gap_m <= ADJACENT_M ? undefined : way?.walk_m
-  if (beside) return { ...only, reach: 'adjacent', walk_to_place_m: walk_m ?? Math.round(spot.gap_m), way_in }
-  return way === null ? only : { ...only, reach: 'routed', walk_to_place_m: way.walk_m, way_in }
+  const isClear = () => !isCut(around, spot.at, nearestPart(goal, spot.at), goal.own_ref)
+  const beside = { ...only, reach: 'adjacent' as const, walk_to_place_m: Math.round(spot.gap_m), way_in }
+  if (spot.gap_m <= ADJACENT_M && isClear()) return beside
+  // Across a park the way the map holds says more than the ground being the same, so it goes first.
+  if (way !== null) return { ...only, reach: 'routed', walk_to_place_m: way.walk_m, way_in }
+  return rules.sameLand(spot.at) && isClear() ? beside : only
 }
 
 /** What is kept of the spots found: the usable ones with the shortest walk, and the nearest that is only near. */

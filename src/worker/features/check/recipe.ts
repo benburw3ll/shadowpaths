@@ -43,8 +43,8 @@ export interface Rules {
   state: string | null
   dogs: readonly DogRule[]
   kinds: readonly KindRow[]
-  /** The outline of the place's own unit of land, for a pull that has it. */
-  unit?: readonly LatLon[] | null
+  /** Whether a point is on the place's own unit of land, for a pull that holds the land's outlines. */
+  onUnit?: ((at: LatLon) => boolean) | null
 }
 
 export interface Judged {
@@ -53,7 +53,8 @@ export interface Judged {
   own: Thing | null
   /** The map has it: a feature with a like name, or of the kind claimed, within 300 m. */
   resolves: boolean
-  unit: readonly XY[] | null
+  /** Whether a point is on the place's own unit of land, or null when it stands on none. */
+  onUnit: ((at: XY) => boolean) | null
   way_in: XY | null
   notable: boolean
   spots: SpotFound[]
@@ -109,16 +110,16 @@ export function judge(subject: Subject, around: Around, units: readonly LandUnit
   const goal: Goal = { at: here, outline, own_ref: own?.ref ?? null }
   const way_in = subject.way_in ? around.frame.xy(subject.way_in) : null
 
-  // The place's unit of land: the pull's own outline, or the park the map draws round it.
+  // The place's unit of land: by the land's own outlines, or the park the map draws round it.
   const parks = around.parks.filter((park) => park.ref !== own?.ref && !saysPrivate(park.tags) && inside(here, park.pts))
-  const unit = rules.unit ? rules.unit.map(around.frame.xy) : (parks[0]?.pts ?? null)
-  const sameLand = (at: XY) => (rules.unit ? unit !== null && inside(at, unit) : parks.some((park) => inside(at, park.pts)))
+  const byRecord = rules.onUnit
+  const onUnit = !byRecord && parks.length === 0 ? null : (at: XY) => parks.some((park) => inside(at, park.pts)) || (byRecord?.(around.frame.latLon(at)) ?? false)
 
   const access = accessOf(around, goal, own?.tags ?? null, units, rules)
   const spots = parkingFor(
     around,
     goal,
-    { search_m: rules.parking_search_m, walk_max_m: rules.parking_walk_max_m, sameLand },
+    { search_m: rules.parking_search_m, walk_max_m: rules.parking_walk_max_m, sameLand: onUnit ?? (() => false) },
     (subject.spots ?? []).map((spot) => ({ ...spot, at: around.frame.xy(spot.at) })),
   )
   const odd = own !== null && kindsOf(own.tags, rules.kinds).length > 0
@@ -127,7 +128,7 @@ export function judge(subject: Subject, around: Around, units: readonly LandUnit
     goal,
     own,
     resolves,
-    unit,
+    onUnit,
     way_in,
     notable: subject.notable || own?.tags['ref:nrhp'] !== undefined || own?.tags.wikipedia !== undefined,
     spots,
@@ -142,7 +143,7 @@ export function finish(judged: Judged, spots: readonly SpotFound[]): Found {
   const { around, goal, own, access, dogs, isolated } = judged
   const kept = spotsToKeep(spots)
   const nearest = kept.find((spot) => spot.reach !== 'unknown')
-  const paths = pathMetres(around, goal, own, judged.way_in ?? nearest?.way_in?.at ?? null, judged.unit)
+  const paths = pathMetres(around, goal, own, judged.way_in ?? nearest?.way_in?.at ?? null, judged.onUnit)
   const metres = Math.max(LEAST_WALK_M, paths ?? 2 * (nearest?.walk_to_place_m ?? 0))
   return {
     spots: kept.map((spot) => assessedSpot(around, spot, 'osm')),

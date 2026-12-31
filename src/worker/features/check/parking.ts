@@ -4,7 +4,7 @@
 import type { AssessedSpot, ParkingKind } from '../../../shared/contracts/core.ts'
 import { type Around, type Tags, type Thing, isCut, nearestRoad } from './around.ts'
 import { type Goal, type OnFoot, waysTo } from './foot.ts'
-import { type XY, gap, inside, middleOf, nearestOnLine } from './geometry.ts'
+import { type XY, gap, holdsAlong, inside, middleOf, nearestOnLine } from './geometry.ts'
 
 /** This near to the place, with nothing in between, a spot is beside it. */
 export const ADJACENT_M = 75
@@ -88,9 +88,14 @@ export interface ParkingRules {
 
 /** Every spot near the place, the nearest first, each with how a person walks from it. */
 export function parkingFor(around: Around, goal: Goal, rules: ParkingRules, extra: readonly Pick<SpotFound, 'ref' | 'at' | 'kind' | 'note'>[] = []): SpotFound[] {
-  const mapped = around.things
-    .filter((thing) => thing.tags.amenity === 'parking' && !NOT_FOR_US.test(thing.tags.access ?? '') && !NOT_A_SPOT.test(thing.tags.parking ?? ''))
-    .map((thing: Thing) => ({ ref: thing.ref, at: thing.form === 'point' ? thing.pts[0]! : middleOf(thing.pts), kind: kindOf(thing.tags), note: noteOf(thing.tags) }))
+  // A lot whose edge comes in pieces is still one lot.
+  const lots = new Map<string, Thing>()
+  for (const thing of around.things) {
+    if (thing.tags.amenity !== 'parking' || NOT_FOR_US.test(thing.tags.access ?? '') || NOT_A_SPOT.test(thing.tags.parking ?? '')) continue
+    const known = lots.get(thing.ref)
+    lots.set(thing.ref, known ? { ...known, pts: [...known.pts, ...thing.pts] } : thing)
+  }
+  const mapped = [...lots.values()].map(({ ref, tags, pts }) => ({ ref, at: middleOf(pts), kind: kindOf(tags), note: noteOf(tags) }))
   const near = [...mapped, ...extra].map((spot) => ({ ...spot, gap_m: gap(spot.at, nearestPart(goal, spot.at)) })).filter((spot) => spot.gap_m <= rules.search_m)
   if (near.length === 0) return []
   const onFoot = waysTo(around, goal, rules.walk_max_m)
@@ -102,12 +107,14 @@ function judge(around: Around, goal: Goal, rules: ParkingRules, onFoot: (from: X
   if (only.on_fast_road) return only
   const way = onFoot(spot.at)
   const way_in = way === null ? null : wayInOf(around, way.along)
-  const isClear = () => !isCut(around, spot.at, nearestPart(goal, spot.at), goal.own_ref)
+  const end = nearestPart(goal, spot.at)
+  const isClear = () => !isCut(around, spot.at, end, goal.own_barrier)
   const beside = { ...only, reach: 'adjacent' as const, walk_to_place_m: Math.round(spot.gap_m), way_in }
   if (spot.gap_m <= ADJACENT_M && isClear()) return beside
   // Across a park the way the map holds says more than the ground being the same, so it goes first.
   if (way !== null) return { ...only, reach: 'routed', walk_to_place_m: way.walk_m, way_in }
-  return rules.sameLand(spot.at) && isClear() ? beside : only
+  // The same ground all the way: two parts of one park can have somebody's own field between them.
+  return holdsAlong(spot.at, end, rules.sameLand) && isClear() ? beside : only
 }
 
 /** What is kept of the spots found: the usable ones with the shortest walk, and the nearest that is only near. */

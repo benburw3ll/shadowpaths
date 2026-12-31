@@ -1,7 +1,7 @@
 // The land data's adapter: the request it builds, the answers it takes, and which kind of land each
 // record is. No call leaves the machine.
 import { describe, expect, it } from 'vitest'
-import { HERE } from '../../../../fixtures/check/scene.ts'
+import { HERE, at } from '../../../../fixtures/check/scene.ts'
 import { PadusRow, landKindOf, padusLandData, unitOf } from './padus.ts'
 
 const row = (over: Partial<PadusRow> = {}) => PadusRow.parse({ Unit_Nm: 'Example State Forest', Pub_Access: 'OA', Access_Src: 'Example Agency', Mang_Type: 'STAT', Mang_Name: 'SDNR', Des_Tp: 'SRMA', Category: 'Fee', ...over })
@@ -30,6 +30,16 @@ it('asks for the owned units at one point, naming the app', async () => {
     returnGeometry: 'false',
     f: 'json',
   })
+})
+
+it('asks once for the units that hold a whole line, and not for those that lie within it', async () => {
+  const { sent, land } = adapter(Response.json({ features: [{ attributes: row() }] }))
+  const to = at([0, 600])
+  expect(await land.unitsAlong(HERE, to)).toMatchObject([{ name: 'Example State Forest' }])
+  expect(sent).toHaveLength(1)
+  const { geometry, ...asked } = Object.fromEntries(new URLSearchParams(sent[0]!.init.body as string))
+  expect(asked).toMatchObject({ geometryType: 'esriGeometryPolyline', spatialRel: 'esriSpatialRelWithin', inSR: '4326', where: "Category='Fee'" })
+  expect(JSON.parse(geometry!)).toEqual({ paths: [[[HERE.lon, HERE.lat], [Number(to.lon.toFixed(6)), Number(to.lat.toFixed(6))]]] })
 })
 
 it('throws when the service is down, and when it answers 200 with a fault', async () => {

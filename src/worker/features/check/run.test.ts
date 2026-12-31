@@ -39,7 +39,7 @@ function partsWith({ map = sampleMap(), land = sampleLand(), foot, mapDown, land
     kinds: OSM_KINDS,
     dogs: [...DOG_RULES, ...DOG_RULES_ZZ],
   }
-  return { parts, waits, calls: () => ({ map: seams.map.calls.around, land: seams.land.calls.unitsAt, foot: seams.foot.calls.footRoute }) }
+  return { parts, waits, calls: () => ({ map: seams.map.calls.around, land: seams.land.calls.unitsAt, foot: seams.foot.calls.footRoute }), along: () => seams.land.calls.unitsAlong }
 }
 
 /** A place with nothing known but its point, as a pull or the owner first brings it. */
@@ -128,6 +128,10 @@ describe('checking one place', () => {
     expect(await checkWith(partsWith({ ...apart, land: [landRound(HERE, 200)] }).parts, env.DB, id, NOW)).toMatchObject({ lacks: ['parking'] })
     expect(await checkWith(partsWith({ ...apart, land: [landRound(HERE, 500)] }).parts, env.DB, id, NOW)).toMatchObject({ state: 'checked' })
     expect(await spotRows(id)).toMatchObject([{ reach: 'adjacent', walk_to_place_m: 300 }])
+    // Two parts of one unit, a spot on the far one, and somebody's own land between them.
+    const parts = partsWith({ ...apart, land: [landRound(HERE, 100), landRound(at([0, 300]), 100)] })
+    expect(await checkWith(parts.parts, env.DB, id, NOW)).toMatchObject({ state: 'candidate', lacks: ['parking'] })
+    expect(parts.along()).toBe(1)
     const cut = [...apart.map, way(30, { waterway: 'river' }, [-900, 150], [900, 150])]
     expect(await checkWith(partsWith({ map: cut, land: [landRound(HERE, 500)] }).parts, env.DB, id, NOW)).toMatchObject({ state: 'candidate', lacks: ['parking'] })
   })

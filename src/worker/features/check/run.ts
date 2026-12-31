@@ -191,14 +191,20 @@ export async function checkWith(parts: CheckParts, db: Db, placeId: string, at: 
 /**
  * A spot inside the same unit of public land as the place is beside it, however far apart they are
  * (docs/adr/0004, decision 6). The map does not always draw the unit, so the land's own record is
- * asked, for the nearest few spots that nothing else settled.
+ * asked, for the nearest few spots that nothing else settled. It is asked for a unit that holds the
+ * whole line between the two: one unit can be in parts, with private land in between.
  */
 async function onTheSameLand(parts: CheckParts, judged: Judged, spots: SpotFound[], units: readonly LandUnit[]): Promise<SpotFound[]> {
   const ours = new Set(units.filter((unit) => unit.access === 'open').map((unit) => unit.ref))
   if (ours.size === 0) return spots
   const { around, goal } = judged
-  const open = spots.filter((spot) => spot.reach === 'unknown' && !spot.on_fast_road && !isCut(around, spot.at, nearestPart(goal, spot.at), goal.own_ref)).slice(0, MOST_LAND_CHECKS)
-  const same = await Promise.all(open.map(async (spot) => (await readLand(parts, around.frame.latLon(spot.at)))?.some((unit) => ours.has(unit.ref)) ?? false))
+  const open = spots.filter((spot) => spot.reach === 'unknown' && !spot.on_fast_road && !isCut(around, spot.at, nearestPart(goal, spot.at), goal.own_barrier)).slice(0, MOST_LAND_CHECKS)
+  const same = await Promise.all(
+    open.map(async (spot) => {
+      const units = await parts.land.unitsAlong(around.frame.latLon(spot.at), around.frame.latLon(nearestPart(goal, spot.at))).catch(() => [])
+      return units.some((unit) => ours.has(unit.ref))
+    }),
+  )
   const beside = new Set(open.filter((_, i) => same[i]))
   return spots.map((spot) => (beside.has(spot) ? { ...spot, reach: 'adjacent', walk_to_place_m: Math.round(spot.gap_m) } : spot))
 }

@@ -41,6 +41,20 @@ describe('the request', () => {
     for (const part of ['"amenity"="parking"', '"highway"', '"waterway"', '"natural"', '"railway"', '"barrier"', '"boundary"="administrative"', 'out tags geom']) expect(query).toContain(part)
   })
 
+  it('asks for the members of a relation, where the edge of a lake is', () => {
+    // `out tags` sends a relation with no members, and a lake that is one would not be on the map.
+    const relations = overpassQuery([HERE], 1000).split('\n').filter((line) => line.includes('rel['))
+    expect(relations).toHaveLength(1)
+    expect(relations[0]).toMatch(/rel\["natural"="water"\].*\);out body geom\(30\.\d+,-39\.\d+,30\.\d+,-39\.\d+\);$/)
+  })
+
+  it('leaves out sidewalks and crossings, and asks for a house drive only near the pin', () => {
+    const query = overpassQuery([HERE], 1000)
+    expect(query).toContain('["footway"!~"^(sidewalk|crossing)$"](around:1000,')
+    expect(query).toContain('["service"!~"^(parking_aisle|driveway)$"]')
+    expect(query).toContain('way["service"="driveway"](around:300,')
+  })
+
   it('names nobody unless the owner set a contact', () => {
     expect(userAgent('')).toBe('Shadowpaths/1.0 (a personal app)')
     expect(userAgent('a\r\nb: c')).toBe('Shadowpaths/1.0 (a personal app; ab: c)')
@@ -75,9 +89,21 @@ describe('the answer', () => {
     expect(found.at(-1)!.shape).toEqual({ type: 'point', at: HERE })
   })
 
+  it('takes ground with a hole in it as its edges alone, and both shores of a lake with an island', () => {
+    const ring = (metres: number) => ([[-metres, -metres], [-metres, metres], [metres, metres], [metres, -metres], [-metres, -metres]] as const).map((corner) => at(corner))
+    const relation = (id: number, tags: object, holed: boolean) => ({ type: 'relation', id, tags, members: [{ type: 'way', role: 'outer', geometry: ring(500) }, ...(holed ? [{ type: 'way', role: 'inner', geometry: ring(100) }] : [])] })
+    const shapes = (tags: object, holed: boolean) => readOverpass({ elements: [relation(-4, tags, holed), COUNT] }, [HERE]).map(({ shape }) => shape.type)
+    expect(shapes({ leisure: 'park' }, false)).toEqual(['area'])
+    expect(shapes({ leisure: 'park' }, true)).toEqual(['line'])
+    expect(shapes({ natural: 'water' }, true)).toEqual(['line', 'line'])
+  })
+
   it('is refused when it was cut short: half a map would hide a river', () => {
     expect(() => readOverpass({ elements: [COUNT], remark: 'runtime error: Query timed out in "query" at line 3' }, [HERE])).toThrow()
     expect(() => readOverpass({ elements: [] }, [HERE])).toThrow()
+    // A relation with no members is a lake that would be missing, and a broken point is no map.
+    expect(() => readOverpass({ elements: [{ type: 'relation', id: -4, tags: { natural: 'water' } }, COUNT] }, [HERE])).toThrow()
+    expect(() => readOverpass({ elements: [{ type: 'way', id: -2, tags: {}, geometry: [{ lat: '30.5' }] }, COUNT] }, [HERE])).toThrow()
   })
 
   it('is "did not answer" for a busy page, a refusal and a dead line, and never quotes the question', async () => {

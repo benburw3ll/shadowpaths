@@ -67,7 +67,7 @@ function isRead(type: 'node' | 'way', tags: Tags): boolean {
   if (isParking(tags) || tags.leisure === 'playground' || /^(camp_site|caravan_site|information)$/.test(tags.tourism ?? '')) return true
   if (type === 'node') return tags.highway === 'trailhead' || tags.barrier !== undefined || tags.entrance !== undefined || /^(city|town|village|suburb|neighbourhood)$/.test(tags.place ?? '')
   return (
-    (tags.highway !== undefined && !/^(construction|proposed|razed)$/.test(tags.highway) && tags.service !== 'parking_aisle') ||
+    (tags.highway !== undefined && !/^(construction|proposed|razed)$/.test(tags.highway) && tags.service !== 'parking_aisle' && !/^(sidewalk|crossing)$/.test(tags.footway ?? '')) ||
     /^(river|canal|stream|tidal_channel)$/.test(tags.waterway ?? '') ||
     /^(water|coastline)$/.test(tags.natural ?? '') ||
     /^(rail|light_rail|narrow_gauge|preserved|subway)$/.test(tags.railway ?? '') ||

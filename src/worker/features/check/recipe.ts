@@ -81,6 +81,8 @@ export interface Found {
 export const RESOLVES_M = 300
 /** A thing of the right kind this near is the place itself. */
 const SAME_THING_M = 75
+/** Only a place whose pin is on a river is the river. Any further off it lies on one of its banks. */
+const ON_IT_M = 1
 /** A place that has no path is a stop beside a road: the walk is there and back, and never less. */
 const LEAST_WALK_M = 200
 
@@ -90,10 +92,11 @@ const isNamed = (thing: Thing, name: string) => NAMES.some((key) => (thing.tags[
 /** Finds the map's feature for a subject, by its id, then its name, then its kind. */
 function findOwn(around: Around, subject: Subject, kinds: readonly KindRow[]): { own: Thing | null; resolves: boolean } {
   const here = { x: 0, y: 0 }
-  const known = subject.own_ref === null ? undefined : around.things.find((thing) => thing.ref === subject.own_ref)
-  if (known) return { own: known, resolves: true }
-  const near = around.things.map((thing) => ({ thing, far: gapTo(thing, here) })).filter(({ thing, far }) => far <= RESOLVES_M && thing.tags.admin_level === undefined)
-  near.sort((a, b) => a.far - b.far)
+  const byFar = around.things.map((thing) => ({ thing, far: gapTo(thing, here) })).sort((a, b) => a.far - b.far)
+  // A big thing comes in pieces, all under its one id: the nearest piece speaks for it.
+  const known = subject.own_ref === null ? undefined : byFar.find(({ thing }) => thing.ref === subject.own_ref)
+  if (known) return { own: known.thing, resolves: true }
+  const near = byFar.filter(({ thing, far }) => far <= RESOLVES_M && thing.tags.admin_level === undefined)
   const named = subject.name === null ? [] : near.filter(({ thing }) => isNamed(thing, subject.name!))
   // Of two things with the name, the odd one is the place and the other is the road to it.
   const byName = named.find(({ thing }) => kindsOf(thing.tags, kinds).length > 0) ?? named[0]
@@ -103,11 +106,18 @@ function findOwn(around: Around, subject: Subject, kinds: readonly KindRow[]): {
   return { own: byKind && byKind.far <= SAME_THING_M ? byKind.thing : null, resolves: byKind !== undefined }
 }
 
+/** A river, a road or a rail line: it runs past more places than one that share its name. */
+function runsPast({ tags, form }: Thing): boolean {
+  if (tags.waterway !== undefined || /^(river|stream|canal)$/.test(tags.water ?? '')) return true
+  return form === 'line' && tags.natural !== 'water'
+}
+
 export function judge(subject: Subject, around: Around, units: readonly LandUnit[], rules: Rules): Judged {
   const here = { x: 0, y: 0 }
   const { own, resolves } = findOwn(around, subject, rules.kinds)
-  const outline = own?.form === 'area' && gapTo(own, here) <= SAME_THING_M ? own.pts : null
-  const goal: Goal = { at: here, outline, own_ref: own?.ref ?? null }
+  const itself = own !== null && (!runsPast(own) || gapTo(own, here) <= ON_IT_M)
+  const outline = itself && own.form === 'area' && gapTo(own, here) <= SAME_THING_M ? own.pts : null
+  const goal: Goal = { at: here, outline, own_ref: own?.ref ?? null, own_barrier: itself ? own.ref : null }
   const way_in = subject.way_in ? around.frame.xy(subject.way_in) : null
 
   // The place's unit of land: by the land's own outlines, or the park the map draws round it.

@@ -135,11 +135,11 @@ const BY_THE_GATE_M = 15
 
 /**
  * Whether a straight line between two points crosses a river, water, a highway or a rail line, or
- * slips round a private gate.
+ * slips round a private gate. `ownBarrier` is the one that does not count: the place itself.
  */
-export function isCut(around: Around, a: XY, b: XY, ownRef: string | null): boolean {
+export function isCut(around: Around, a: XY, b: XY, ownBarrier: string | null): boolean {
   if (around.shut.some((gate) => gap(gate, nearestOn(gate, a, b)) <= BY_THE_GATE_M)) return true
-  for (const line of around.barriers.near(a, b, 0)) if (line.of !== ownRef && meet(a, b, line.a, line.b)) return true
+  for (const line of around.barriers.near(a, b, 0)) if (line.of !== ownBarrier && meet(a, b, line.a, line.b)) return true
   return false
 }
 

@@ -20,8 +20,10 @@ const MOST_ENDS = 40
 export interface Goal {
   at: XY
   outline: readonly XY[] | null
-  /** The place's own feature: its own shore is not in the way of reaching it. */
+  /** The place's own feature on the map. */
   own_ref: string | null
+  /** The barrier that the place itself is, if it is one: a pond's own shore is not in the way of it. */
+  own_barrier: string | null
 }
 
 export interface OnFoot {
@@ -129,7 +131,7 @@ export function waysTo(around: Around, goal: Goal, longest_m: number): (from: XY
     for (const { a, b, of: segment } of segments.near(from, from, OFF_WAY_MAX_M)) {
       const at = nearestOn(from, a, b)
       const gap_m = gap(from, at)
-      if (gap_m <= OFF_WAY_MAX_M && !isCut(around, from, at, goal.own_ref)) joins.push({ segment, at, gap_m })
+      if (gap_m <= OFF_WAY_MAX_M && !isCut(around, from, at, goal.own_barrier)) joins.push({ segment, at, gap_m })
     }
     return joins
   }
@@ -154,6 +156,8 @@ export function waysTo(around: Around, goal: Goal, longest_m: number): (from: XY
 
   const ends = goal.outline === null ? [goal.at] : [goal.at, ...goal.outline.filter((_, i, all) => i % Math.ceil(all.length / MOST_ENDS) === 0)]
   const endJoins: (Join & { end: XY })[] = ends.flatMap((end) => joinsFrom(end).map((join) => ({ ...join, end })))
+  const endsOn = new Map<Segment, (Join & { end: XY })[]>()
+  for (const join of endJoins) endsOn.set(join.segment, [...(endsOn.get(join.segment) ?? []), join])
   for (const { segment, at, gap_m, end } of endJoins) {
     for (const node of [segment.a, segment.b]) {
       const on_way = gap(at, nodes[node]!.at)
@@ -188,8 +192,7 @@ export function waysTo(around: Around, goal: Goal, longest_m: number): (from: XY
         offer(OFF_WAY_COST * join.gap_m + on_way + cost[node]!, join.gap_m + on_way + metres[node]!, () => [from, join.at, ...wayFrom(node)])
       }
       // Both ends join the same stretch of the way, with no node between them.
-      for (const end of endJoins) {
-        if (end.segment !== join.segment) continue
+      for (const end of endsOn.get(join.segment) ?? []) {
         const [on_way, off_way] = [gap(join.at, end.at), join.gap_m + end.gap_m]
         offer(OFF_WAY_COST * off_way + on_way, off_way + on_way, () => [from, join.at, end.at, end.end])
       }

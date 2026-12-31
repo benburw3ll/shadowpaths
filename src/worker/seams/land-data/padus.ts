@@ -83,35 +83,30 @@ export interface PadusOptions {
 }
 
 export function padusLandData({ settings, call = (input, init) => fetch(input, init) }: PadusOptions): LandDataSeam {
-  return {
-    async unitsAt(point: LatLon) {
-      const { url, contact } = await settings()
-      const query = new URLSearchParams({
-        geometry: `${point.lon.toFixed(6)},${point.lat.toFixed(6)}`,
-        geometryType: 'esriGeometryPoint',
-        inSR: '4326',
-        spatialRel: 'esriSpatialRelIntersects',
-        where: "Category='Fee'",
-        returnGeometry: 'false',
-        outFields: PADUS_FIELDS.join(','),
-        f: 'json',
+  const units = async (where: Record<'geometry' | 'geometryType' | 'spatialRel', string>): Promise<LandUnit[]> => {
+    const { url, contact } = await settings()
+    const query = new URLSearchParams({ ...where, inSR: '4326', where: "Category='Fee'", returnGeometry: 'false', outFields: PADUS_FIELDS.join(','), f: 'json' })
+    let body: unknown
+    try {
+      const response = await call(`${url}/query`, {
+        method: 'POST',
+        headers: { 'user-agent': userAgent(contact), 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body: query.toString(),
+        signal: AbortSignal.timeout(PATIENCE_MS),
       })
-      let body: unknown
-      try {
-        const response = await call(`${url}/query`, {
-          method: 'POST',
-          headers: { 'user-agent': userAgent(contact), 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-          body: query.toString(),
-          signal: AbortSignal.timeout(PATIENCE_MS),
-        })
-        body = response.ok ? await response.json() : undefined
-      } catch {
-        // What went wrong can quote the request, which holds a place's point: say nothing of it.
-      }
-      // A fault comes back as 200 with an `error` in place of `features`.
-      const answer = Answer.safeParse(body)
-      if (!answer.success) throw new Error('the land data did not answer')
-      return answer.data.features.flatMap(({ attributes }) => unitOf(attributes) ?? [])
-    },
+      body = response.ok ? await response.json() : undefined
+    } catch {
+      // What went wrong can quote the request, which holds a place's point: say nothing of it.
+    }
+    // A fault comes back as 200 with an `error` in place of `features`.
+    const answer = Answer.safeParse(body)
+    if (!answer.success) throw new Error('the land data did not answer')
+    return answer.data.features.flatMap(({ attributes }) => unitOf(attributes) ?? [])
+  }
+  const lonLat = ({ lat, lon }: LatLon) => `${lon.toFixed(6)},${lat.toFixed(6)}`
+  return {
+    unitsAt: (point) => units({ geometry: lonLat(point), geometryType: 'esriGeometryPoint', spatialRel: 'esriSpatialRelIntersects' }),
+    // "Within" is the line within the land, not the land within the line.
+    unitsAlong: (from, to) => units({ geometry: `{"paths":[[[${lonLat(from)}],[${lonLat(to)}]]]}`, geometryType: 'esriGeometryPolyline', spatialRel: 'esriSpatialRelWithin' }),
   }
 }

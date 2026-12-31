@@ -3,7 +3,6 @@
 // time and for a dig's finds. A whole state comes from its extract, on the owner's machine.
 //
 // A busy server answers with a page and not with data, so the status is read before the body.
-import { z } from 'zod'
 import type { LatLon, RefPoint } from '../../../shared/contracts/core.ts'
 import { boxAround } from '../../core/geo.ts'
 import type { MapDataSeam, MapFeature } from './types.ts'
@@ -11,13 +10,17 @@ import { userAgent } from './user-agent.ts'
 
 const PATIENCE_MS = 40_000
 
-/** How far around a place its own feature is looked for, by any name. */
+/** How far around a place its own feature is looked for, by any name, and a drive that leads to it. */
 const NAMED_WITHIN_M = 300
 
-/** What the check reads, from everywhere in the circle. */
+/**
+ * What the check reads, from everywhere in the circle. A town has more sidewalks, crossings and house
+ * drives than it has streets, and they lead nowhere that the streets do not: left out, half the answer
+ * is saved, and with it the time to read it.
+ */
 const WAYS_AND_NODES = [
   'nw["amenity"="parking"]',
-  'way["highway"]["highway"!~"^(construction|proposed|razed)$"]["service"!="parking_aisle"]',
+  'way["highway"]["highway"!~"^(construction|proposed|razed)$"]["service"!~"^(parking_aisle|driveway)$"]["footway"!~"^(sidewalk|crossing)$"]',
   'node["highway"="trailhead"]',
   'way["waterway"~"^(river|canal|stream|tidal_channel)$"]',
   'way["natural"~"^(water|coastline)$"]',
@@ -31,9 +34,12 @@ const WAYS_AND_NODES = [
 ]
 
 /** What may be the place itself: anything with a name, and the odd kinds. */
-const NEAR_THE_PIN = ['nw["name"]["highway"!~"."]', 'nw["historic"]', 'nw[~"^(abandoned|disused|ruins)(:.*)?$"~"."]', 'nw["man_made"~"^(chimney|kiln|mineshaft|adit|tower|works)$"]', 'way["railway"~"^(abandoned|disused)$"]']
+const NEAR_THE_PIN = ['nw["name"]["highway"!~"."]', 'nw["historic"]', 'nw[~"^(abandoned|disused|ruins)(:.*)?$"~"."]', 'nw["man_made"~"^(chimney|kiln|mineshaft|adit|tower|works)$"]', 'way["railway"~"^(abandoned|disused)$"]', 'way["service"="driveway"]']
 
-/** Big areas arrive as relations: only the part of their edge that is in the box is asked for. */
+/**
+ * Big areas arrive as relations, and a relation's edge is in its members, which only `out body` sends.
+ * Only the part of it that is in the box is asked for.
+ */
 const RELATIONS = ['rel["natural"="water"]', 'rel["leisure"~"^(park|nature_reserve)$"]', 'rel["amenity"="parking"]']
 
 const n = (degrees: number) => degrees.toFixed(6)
@@ -45,7 +51,7 @@ export function overpassQuery(points: readonly LatLon[], radius_m: number): stri
     const around = (parts: readonly string[], metres: number) => parts.map((part) => `${part}(around:${Math.round(metres)},${at});`).join('')
     return [
       `(${around(WAYS_AND_NODES, radius_m)}${around(NEAR_THE_PIN, Math.min(radius_m, NAMED_WITHIN_M))});out tags geom;`,
-      `(${around(RELATIONS, radius_m)});out tags geom(${n(box.south)},${n(box.west)},${n(box.north)},${n(box.east)});`,
+      `(${around(RELATIONS, radius_m)});out body geom(${n(box.south)},${n(box.west)},${n(box.north)},${n(box.east)});`,
       // The state the point lies in. The count after it says which point the answer belongs to.
       `is_in(${at})->.here;area.here["boundary"="administrative"]["admin_level"="4"]["ISO3166-2"];out tags;out count;`,
     ].join('\n')
@@ -53,28 +59,23 @@ export function overpassQuery(points: readonly LatLon[], radius_m: number): stri
   return `[out:json][timeout:25][maxsize:67108864];\n${blocks.join('\n')}`
 }
 
-const Point = z.object({ lat: z.number(), lon: z.number() })
-/** A part of a line outside the box asked for comes back as null. */
-const Line = z.array(Point.nullable())
-const Element = z.object({
-  type: z.string(),
-  id: z.number(),
-  lat: z.number().optional(),
-  lon: z.number().optional(),
-  tags: z.record(z.string(), z.string()).optional(),
-  geometry: Line.optional(),
-  members: z.array(z.object({ type: z.string(), role: z.string().optional(), geometry: Line.optional() })).optional(),
-})
-const Answer = z.object({ elements: z.array(Element), remark: z.string().optional() })
-
 const same = (a: LatLon, b: LatLon) => a.lat === b.lat && a.lon === b.lon
 
-/** The unbroken pieces of a line. */
-function pieces(line: z.infer<typeof Line>): LatLon[][] {
-  const found: LatLon[][] = [[]]
-  for (const point of line) {
-    if (point === null) found.push([])
-    else found.at(-1)!.push(point)
+type Answered = Readonly<Record<string, unknown>>
+const isAnswered = (value: unknown): value is Answered => typeof value === 'object' && value !== null && !Array.isArray(value)
+const listOf = (value: unknown): readonly unknown[] => {
+  if (!Array.isArray(value)) throw new Error('the map sent something that is no map')
+  return value
+}
+
+/** The unbroken pieces of a line. A part of it outside the box asked for comes back as null. */
+function pieces(line: unknown): LatLon[][] {
+  let piece: LatLon[] = []
+  const found = [piece]
+  for (const point of listOf(line) as readonly (LatLon | null)[]) {
+    if (point === null) found.push((piece = []))
+    else if (typeof point.lat === 'number' && typeof point.lon === 'number') piece.push(point)
+    else throw new Error('the map sent something that is no map')
   }
   return found.filter((piece) => piece.length > 1)
 }
@@ -87,22 +88,32 @@ export function shapeOf(points: LatLon[], tags: Readonly<Record<string, string>>
 }
 
 export function readOverpass(body: unknown, points: readonly LatLon[]): MapFeature[] {
-  const { elements, remark } = Answer.parse(body)
+  if (!isAnswered(body)) throw new Error('the map sent something that is no map')
   // A query cut short still answers 200, with what it had: half a map would hide a river.
-  if (remark !== undefined && /error|timed? ?out|memory/i.test(remark)) throw new Error('the map was cut short')
+  if (typeof body.remark === 'string' && /error|timed? ?out|memory/i.test(body.remark)) throw new Error('the map was cut short')
   const features = new Map<string, MapFeature>()
   let point = 0
-  for (const { type, id, lat, lon, tags = {}, geometry, members } of elements) {
-    const ref = `${type}/${id}`
+  // By hand and not by a schema: a town answers with thousands of ways, and a request has a few
+  // milliseconds for all of them.
+  for (const element of listOf(body.elements) as readonly Answered[]) {
+    const { type, id, lat, lon, geometry, members } = element
+    const tags = (element.tags ?? {}) as Readonly<Record<string, string>>
+    const ref = `${String(type)}/${String(id)}`
     if (type === 'count') point++
     else if (type === 'area') {
       const at = points[point]
       if (at) features.set(`${ref}@${point}`, { ref, tags, shape: { type: 'point', at } })
-    } else if (type === 'node' && lat !== undefined && lon !== undefined) features.set(ref, { ref, tags, shape: { type: 'point', at: { lat, lon } } })
+    } else if (type === 'node' && typeof lat === 'number' && typeof lon === 'number') features.set(ref, { ref, tags, shape: { type: 'point', at: { lat, lon } } })
     else if (type === 'way' && geometry) pieces(geometry).forEach((piece, i) => features.set(`${ref}#${i}`, { ref, tags, shape: shapeOf(piece, tags) }))
     else if (type === 'relation') {
-      const edges = (members ?? []).filter((member) => member.type === 'way' && member.geometry).flatMap((member) => pieces(member.geometry!))
-      edges.forEach((piece, i) => features.set(`${ref}@${point}#${i}`, { ref, tags, shape: shapeOf(piece, tags) }))
+      const edges = (listOf(members) as readonly Answered[]).filter((member) => member.type === 'way' && member.geometry !== undefined)
+      // Ground with a hole in it is no whole outline: the hole is somebody else's. Water's inner edge
+      // is a shore like the outer one.
+      const holed = edges.some((member) => member.role === 'inner')
+      edges
+        .filter((member) => member.role !== 'inner' || tags.natural === 'water')
+        .flatMap((member) => pieces(member.geometry))
+        .forEach((piece, i) => features.set(`${ref}@${point}#${i}`, { ref, tags, shape: holed ? { type: 'line', along: piece } : shapeOf(piece, tags) }))
     }
   }
   if (point !== points.length) throw new Error('the map was cut short')

@@ -26,7 +26,8 @@ export function frameAt(origin: LatLon): Frame {
   }
 }
 
-export const gap = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y)
+/** The square root and not `Math.hypot`, which is many times slower and is called for every segment. */
+export const gap = (a: XY, b: XY): number => Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
 
 /** The point of the segment `a`-`b` nearest to `p`. */
 export function nearestOn(p: XY, a: XY, b: XY): XY {
@@ -90,22 +91,16 @@ export class SegmentGrid<T> {
   }
 
   /** The segments whose own box comes within `margin_m` of the box round `a` and `b`, each once. */
-  *near(a: XY, b: XY, margin_m: number): Generator<{ a: XY; b: XY; of: T }> {
+  near(a: XY, b: XY, margin_m: number): { a: XY; b: XY; of: T }[] {
     const [west, east, south, north] = [Math.min(a.x, b.x) - margin_m, Math.max(a.x, b.x) + margin_m, Math.min(a.y, b.y) - margin_m, Math.max(a.y, b.y) + margin_m]
-    const seen = new Set<unknown>()
-    const cells: { a: XY; b: XY; of: T }[][] = []
+    const found = new Set<{ a: XY; b: XY; of: T }>()
     this.#over(a, b, margin_m, (key) => {
-      const cell = this.#cells.get(key)
-      if (cell) cells.push(cell)
-    })
-    for (const cell of cells) {
-      for (const segment of cell) {
+      for (const segment of this.#cells.get(key) ?? []) {
         const { a: c, b: d } = segment
-        if (Math.max(c.x, d.x) < west || Math.min(c.x, d.x) > east || Math.max(c.y, d.y) < south || Math.min(c.y, d.y) > north || seen.has(segment)) continue
-        seen.add(segment)
-        yield segment
+        if (Math.max(c.x, d.x) >= west && Math.min(c.x, d.x) <= east && Math.max(c.y, d.y) >= south && Math.min(c.y, d.y) <= north) found.add(segment)
       }
-    }
+    })
+    return [...found]
   }
 
   #over(a: XY, b: XY, margin_m: number, visit: (key: number) => void): void {
@@ -122,7 +117,7 @@ export function lengthOf(line: readonly XY[]): number {
   return sum
 }
 
-/** Pieces no longer than this decide which part of a line is inside something. */
+/** A line is looked at in pieces no longer than this to tell which part of it is inside something. */
 const PIECE_M = 20
 
 /** The metres of a line whose pieces pass a test at their middle. */
@@ -138,6 +133,13 @@ export function lengthWhere(line: readonly XY[], test: (middle: XY) => boolean):
     }
   }
   return sum
+}
+
+/** Whether every point of a straight line passes a test, looked at every few metres and at both ends. */
+export function holdsAlong(a: XY, b: XY, test: (at: XY) => boolean): boolean {
+  const steps = Math.max(1, Math.ceil(gap(a, b) / PIECE_M))
+  for (let n = 0; n <= steps; n++) if (!test({ x: a.x + ((b.x - a.x) * n) / steps, y: a.y + ((b.y - a.y) * n) / steps })) return false
+  return true
 }
 
 /** The middle of an outline by its corners' box, which is close enough for a pin on a parking lot. */

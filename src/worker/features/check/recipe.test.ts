@@ -36,6 +36,20 @@ describe('the way from a parking spot', () => {
     expect(spots([park, lot(10, [0, 400]), way(30, { waterway: 'river' }, [-900, 200], [900, 200])])).toEqual([['unknown', null]])
   })
 
+  it('is not adjacent when the same ground is in two parts with somebody else\'s in between', () => {
+    const parts = (east: number) => Math.abs(east) <= 100 || (east >= 500 && east <= 700)
+    const onUnit = ({ lon }: { lon: number }) => parts(((lon - HERE.lon) / (at([0, 1000]).lon - HERE.lon)) * 1000)
+    expect(spots([lot(10, [0, 600])], { rules: { onUnit } })).toEqual([['unknown', null]])
+    expect(spots([lot(10, [0, 95])], { rules: { onUnit } })).toEqual([['adjacent', 95]])
+    // With a mapped way between the two there is a way, whoever owns the field.
+    expect(spots([lot(10, [0, 600]), path(11, [0, 600], [0, 0])], { rules: { onUnit } })).toEqual([['routed', 600]])
+  })
+
+  it('is one spot for a lot whose edge comes in pieces', () => {
+    const edge = (east: number): MapFeature => ({ ...way(10, { amenity: 'parking' }, [-10, east], [10, east]), ref: 'relation/-10' })
+    expect(spots([edge(40), edge(60)])).toEqual([['adjacent', 50]])
+  })
+
   it('is no way when it is longer than a kilometre', () => {
     const round = (far: number) => [lot(10, [0, 300]), path(11, [0, 290], [far, 290], [far, 0], [0, 0])]
     expect(spots(round(330))).toEqual([['routed', 960]])
@@ -61,6 +75,23 @@ describe('the way from a parking spot', () => {
     expect(spots([lot(10, [0, 300]), path(11, [0, 290], [0, 40]), line])).toEqual([['unknown', null]])
     // A bridge is on the map as a way of its own, and then there is a way.
     expect(spots([lot(10, [0, 300]), path(11, [0, 290], [0, 40]), way(12, { highway: 'footway', bridge: 'yes' }, [0, 40], [0, 20]), line])).toEqual([['routed', 300]])
+  })
+
+  it('never takes the river, the road or the rail line that a place is named after for the place', () => {
+    const named = { subject: { name: 'Sample Creek' } }
+    const mill = node(1, [0, 0], { historic: 'mill' })
+    const reach = (features: readonly MapFeature[]) => check([mill, lot(10, [0, 70]), ...features], named).spots.map(({ reach }) => reach)
+    const runs: Record<string, string>[] = [{ waterway: 'river' }, { railway: 'rail' }, { highway: 'primary' }]
+    for (const tags of runs) expect(reach([way(30, { ...tags, name: 'Sample Creek' }, [-900, 30], [900, 30])]), JSON.stringify(tags)).toEqual(['unknown'])
+    // The same river drawn by its banks, with the pin on this side of it.
+    const banks = (tags: Record<string, string>) => area(30, { name: 'Sample Creek', ...tags }, [-900, 25], [-900, 35], [900, 35], [900, 25])
+    expect(reach([banks({ natural: 'water', water: 'river' })])).toEqual(['unknown'])
+    expect(reach([banks({ waterway: 'riverbank' })])).toEqual(['unknown'])
+    // A path that ends out on the water, a pier on the far bank, has not reached the place either.
+    expect(check([mill, lot(10, [0, 300]), path(11, [0, 300], [0, 30]), banks({ natural: 'water', water: 'river' })], named).spots).toMatchObject([{ reach: 'unknown' }])
+    // A pin on the river is the river, and a pond with the name is the place: their own shore is no bar.
+    expect(reach([way(30, { waterway: 'river', name: 'Sample Creek' }, [-900, 0], [900, 0])])).toEqual(['adjacent'])
+    expect(reach([banks({ natural: 'water', water: 'pond' })])).toEqual(['adjacent'])
   })
 
   it('crosses a stream in a culvert and an old rail bed', () => {

@@ -4,7 +4,9 @@
 //   const add = useAddStartPoint()
 //   <StartPointPicker confirm="Start from here" busy={add.isPending} error={add.error} onPick={(p) => add.mutate(p)} />
 //
-// Nothing is looked up while the owner types, and a pin calls no lookup at all.
+// Nothing is looked up while the owner types, and a pin calls no lookup at all. An address that was
+// found is confirmed by its words, with no map: a map of it would tell the tile service where Home
+// is (docs/adr/0005, decision 9). It opens there only when the owner asks to move the pin.
 import { Check, House, MapPin, Pencil, Search } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import type { LatLon } from '../../../shared/contracts/core.ts'
@@ -35,16 +37,30 @@ export type PickerStep = Step['at']
 type Step =
   | { at: 'type' }
   | { at: 'choose'; matches: LookupMatch[] }
+  /** The id is the point's own: a save that is sent twice lands once. */
+  | { at: 'confirm'; match: LookupMatch; id: string }
   | {
       at: 'map'
-      /** The answer that was chosen. Null when the pin was dropped by hand. */
+      /** The address the pin stands at. Null when it was dropped by hand, or moved away from it. */
       match: LookupMatch | null
-      /** With its own id, so a save that is sent twice lands once and a moved pin is a new point. */
+      /** With its own id, as above. A moved pin is a new point. */
       point: (LatLon & { id: string; close: boolean }) | null
     }
 
 /** The street of "1 Example Street, Sampletown". */
 const streetOf = (address: string) => address.split(',')[0]!.trim()
+/** And the rest of it. */
+const townOf = (address: string) => address.split(',').slice(1).join(',').trim()
+
+/** How far a pin may be moved before the address it came from no longer says where it is. */
+const SAME_ADDRESS_M = 500
+const M_PER_DEGREE = 111_320
+
+function leftTheAddress(match: LatLon, pin: LatLon): boolean {
+  const up = pin.lat - match.lat
+  const across = (pin.lon - match.lon) * Math.cos((match.lat * Math.PI) / 180)
+  return Math.hypot(up, across) * M_PER_DEGREE > SAME_ADDRESS_M
+}
 
 export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }: StartPointPickerProps) {
   const [step, showStep] = useState<Step>({ at: 'type' })
@@ -59,9 +75,11 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
   }
   const choose = (match: LookupMatch) => {
     setName(streetOf(match.address))
-    setStep({ at: 'map', match, point: { lat: match.lat, lon: match.lon, id: newId(), close: true } })
+    setStep({ at: 'confirm', match, id: newId() })
   }
   const dropPin = () => {
+    // An answer still on its way would take the place of the pin.
+    lookup.reset()
     setName(copy.droppedPin)
     setWrong(undefined)
     setStep({ at: 'map', match: null, point: null })
@@ -124,7 +142,7 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
         <h2 className="wide m-0 px-1 text-title font-semibold">{copy.whichOne}</h2>
         <ListGroup label={copy.whichOne}>
           {step.matches.map((match) => (
-            <ListRow key={match.address} icon={House} title={streetOf(match.address)} about={match.address.split(',').slice(1).join(',').trim()} onPress={() => choose(match)} />
+            <ListRow key={match.address} icon={House} title={streetOf(match.address)} about={townOf(match.address)} onPress={() => choose(match)} />
           ))}
         </ListGroup>
         <Button kind="quiet" icon={Pencil} onClick={() => setStep({ at: 'type' })}>
@@ -134,9 +152,46 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
     )
   }
 
-  const { match, point } = step
-  const say = match ? copy.isThisIt : !point ? copy.tapMap : point.close ? copy.gotIt : copy.tapNearer
   const calledIt = label ?? name.trim()
+  const nameField = label === undefined && <Field label={copy.callIt} value={name} onChange={setName} maxLength={60} />
+  const problem = error && <Notice tone="stop">{error.message}</Notice>
+  const save = (point: LatLon & { id: string }, match: LookupMatch | null) => onPick({ id: point.id, label: calledIt, lat: point.lat, lon: point.lon, address_text: match?.address ?? null })
+
+  if (step.at === 'confirm') {
+    const { match, id } = step
+    const { lat, lon } = match
+    return (
+      <div className="settle flex flex-col gap-5">
+        <h2 className="wide m-0 px-1 text-title font-semibold">{copy.isThisIt}</h2>
+        <Card label={copy.isThisIt}>
+          <div className="flex items-center gap-4">
+            <House aria-hidden size={28} strokeWidth={1.9} className="shrink-0 text-beam-ink" />
+            <p className="m-0 flex min-w-0 flex-col gap-0.5">
+              <span className="text-title font-semibold [overflow-wrap:anywhere]">{streetOf(match.address)}</span>
+              <span className="text-lead text-soft">{townOf(match.address)}</span>
+            </p>
+          </div>
+          {nameField}
+          {problem}
+          <Button kind="primary" size="large" wide icon={Check} busy={busy} disabled={calledIt === ''} onClick={() => save({ lat, lon, id }, match)}>
+            {confirm}
+          </Button>
+        </Card>
+        <ListGroup>
+          <ListRow icon={MapPin} title={copy.movePin} about={copy.movePinAbout} onPress={() => setStep({ at: 'map', match, point: { lat, lon, id, close: true } })} />
+          <ListRow icon={Pencil} title={copy.typeAnother} onPress={() => setStep({ at: 'type' })} />
+        </ListGroup>
+      </div>
+    )
+  }
+
+  const { match, point } = step
+  const say = !point ? copy.tapMap : !point.close ? copy.tapNearer : match ? copy.tapToMove : copy.gotIt
+  const drop = (at: LatLon, close: boolean) => {
+    const still = match && !leftTheAddress(match, at) ? match : null
+    if (match && !still) setName((was) => (was === streetOf(match.address) ? copy.droppedPin : was))
+    setStep({ at: 'map', match: still, point: { ...at, id: newId(), close } })
+  }
   return (
     <div className="settle flex flex-col gap-4">
       <div className="flex min-h-13 flex-col justify-center gap-0.5 px-1">
@@ -149,10 +204,10 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
         label={copy.mapLabel}
         size="tall"
         pins={point ? [{ id: 'chosen', kind: 'start', lat: point.lat, lon: point.lon, label: match ? streetOf(match.address) : (label ?? copy.droppedPin) }] : []}
-        onDrop={(at, close) => setStep({ at: 'map', match, point: { ...at, id: newId(), close } })}
+        onDrop={drop}
       />
-      {label === undefined && <Field label={copy.callIt} value={name} onChange={setName} maxLength={60} />}
-      {error && <Notice tone="stop">{error.message}</Notice>}
+      {nameField}
+      {problem}
       <div className="flex flex-col gap-1.5">
         <Button
           kind="primary"
@@ -162,7 +217,7 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
           busy={busy}
           disabled={!point?.close || calledIt === ''}
           onClick={() => {
-            if (point) onPick({ id: point.id, label: calledIt, lat: point.lat, lon: point.lon, address_text: match?.address ?? null })
+            if (point) save(point, match)
           }}
         >
           {confirm}

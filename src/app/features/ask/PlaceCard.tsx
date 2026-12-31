@@ -23,11 +23,11 @@ export const driveText = (place: Pick<ShownPlace, 'drive_min' | 'drive_method'>)
 /** A drive this many minutes from the ask reads as the drive that was asked for. */
 const CLOSE_MIN = 5
 
-/** The one line that says why a place is here: what taste says, or else what the ask says. */
+/** Why a place is here: what taste says, a line for each reason, or else what the ask says. */
 export function whyLine(place: Pick<ShownPlace, 'role' | 'reasons' | 'unusual' | 'tags' | 'isolated' | 'drive_min'>, ask: Pick<Ask, 'tags' | 'isolated' | 'drive_min'>, say: (reason: TasteReason) => string = reasonLine): string {
   if (place.unusual) return copy.unusual(place.unusual)
   const liked = place.reasons.map(say).filter(Boolean)
-  if (liked.length > 0) return liked.join(' ')
+  if (liked.length > 0) return liked.join('\n')
   if (place.role !== 'pick') return ''
   const asked = place.tags.filter((tag) => ask.tags.includes(tag.slug))
   if (asked.length > 0) return copy.askedFor(asked)
@@ -173,7 +173,7 @@ function Details({ place, ask, chosen, onChoose, alone }: Omit<PlaceCardProps, '
         accessNote={day(place.access_checked_at)}
         dogsNote={place.dogs === 'unknown' ? undefined : day(place.dogs_checked_at)}
       />
-      {why && <p className="m-0 border-l-3 border-beam pl-4 text-body">{why}</p>}
+      {why && <p className="m-0 border-l-3 border-beam pl-4 text-body whitespace-pre-line">{why}</p>}
       <div className="flex flex-wrap gap-2">
         <IsolatedBadge isolated={place.isolated} />
         {place.tags.map((tag) => (

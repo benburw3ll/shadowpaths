@@ -49,7 +49,10 @@ export interface Feature {
 
 /** What a route's `handle` may say to the shell. */
 export interface RouteHandle {
+  /** One job with nothing around it: no tabs. */
   focus?: boolean
+  /** Shows even while there is no Home. Every other route shows Set Home until there is one. */
+  withoutHome?: boolean
 }
 
 /** Every feature the shell was built with, for the Settings screen. */

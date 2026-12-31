@@ -69,6 +69,8 @@ export default defineConfig({
   build: {
     sourcemap: false,
   },
+  // The map library starts its worker as a module.
+  worker: { format: 'es' },
   environments: {
     client: {
       build: {

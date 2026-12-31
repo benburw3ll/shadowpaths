@@ -1,5 +1,6 @@
 // Starts what the browser tests look at, each on a free port, and stops it when they are done:
-//   - `pnpm dev`'s server with a database of its own, for screens (`devUrl` in harness.ts);
+//   - `pnpm dev`'s server on the invented places, with Home set, for screens (`devUrl` in
+//     harness.ts). A test that needs a fresh database starts one of its own (`freshUrl`);
 //   - the built files of the app as they ship, for installing and reading with no signal
 //     (`builtUrl`). It is a plain file server with no Worker, so its `/api/` answers are made up.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
@@ -10,8 +11,10 @@ import { extname, join, normalize, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..', '..')
 const BUILT = join(ROOT, 'dist', 'client')
-/** This run's own local state. `pnpm dev` uses .dev-home itself, and is never touched. */
-export const DATA_HOME = join('.dev-home', 'browser-tests')
+/** This run's own local state, a folder for each server. `pnpm dev` uses .dev-home itself, and is never touched. */
+const DATA_HOME = join('.dev-home', 'browser-tests')
+
+const HOME = { id: '01900000-0000-7000-8000-000000000001', kind: 'home', label: 'Home', address_text: '1 Example Street, Sampletown', lat: 30.5, lon: -39.5, active: true, created_at: '2026-12-31T00:00:00.000Z' }
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -43,7 +46,8 @@ async function serveBuiltFiles(): Promise<{ url: string; stop: () => Promise<voi
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://127.0.0.1')
     if (pathname.startsWith('/api/')) {
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, points: [] }))
+      const body = pathname === '/api/v1/start/points' ? { home: HOME, others: [] } : { ok: true }
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
       return
     }
     const file = join(BUILT, normalize(pathname))
@@ -69,14 +73,25 @@ function stopTree(child: ChildProcess): void {
   else child.kill('SIGTERM')
 }
 
-async function startDevServer(): Promise<{ url: string; stop: () => void }> {
-  rmSync(join(ROOT, DATA_HOME), { recursive: true, force: true, maxRetries: 3 })
+/**
+ * Starts the app on a new database: `sample` holds the invented places and Home, `fresh` is what a
+ * first deploy has, the tables and nothing in them.
+ */
+export async function startDevServer(holds: 'sample' | 'fresh'): Promise<{ url: string; stop: () => void }> {
+  const home = join(DATA_HOME, holds)
+  rmSync(join(ROOT, home), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  const filled = spawnSync(process.execPath, [join(ROOT, 'cli', 'index.ts'), ...(holds === 'sample' ? ['dev-seed', '--home'] : ['db-migrate-local'])], {
+    cwd: ROOT,
+    env: { ...process.env, SP_DEV_HOME: home },
+    encoding: 'utf8',
+  })
+  if (filled.status !== 0) throw new Error(`The ${holds} database was not made.\n${filled.stdout}\n${filled.stderr}`)
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
   // --bypass-lock: `pnpm dev` may be running in this checkout, on its own port and its own data.
   const child = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'dev', '--bypass-lock'], {
     cwd: ROOT,
-    env: { ...process.env, SP_DEV_PORT: String(port), SP_DEV_HOME: DATA_HOME },
+    env: { ...process.env, SP_DEV_PORT: String(port), SP_DEV_HOME: home },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let output = ''
@@ -99,7 +114,7 @@ async function startDevServer(): Promise<{ url: string; stop: () => void }> {
 
 export default async function setup(): Promise<() => Promise<void>> {
   const built = await serveBuiltFiles()
-  const dev = await startDevServer().catch(async (error: unknown) => {
+  const dev = await startDevServer('sample').catch(async (error: unknown) => {
     await built.stop()
     throw error
   })

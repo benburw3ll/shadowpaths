@@ -13,6 +13,7 @@ import { CopyText } from '../CopyText.tsx'
 import { uiCopy } from '../copy.ts'
 import { Dial } from '../Dial.tsx'
 import { DayStepper, Field, SearchField, TextArea } from '../Field.tsx'
+import { MapView } from '../MapView.tsx'
 import { PlaceMark } from '../PlaceMark.tsx'
 import { Screen, Tabs } from '../Screen.tsx'
 import { ConfirmSheet, Sheet } from '../Sheet.tsx'
@@ -73,6 +74,17 @@ export function Gallery() {
               <Button>I walked this</Button>
             </div>
           </Card>
+        </Part>
+
+        <Part name="Map (the plain grid of development and tests)">
+          <MapView
+            label="Example Mill Ruins and its parking"
+            pins={[
+              { id: 'place', kind: 'place', lat: 30.563, lon: -39.412, label: 'Example Mill Ruins', tag: 'ruins', note: 'Loved', to: '/places' },
+              { id: 'spot', kind: 'parking', lat: 30.5611, lon: -39.4142, label: 'Pull-off', note: `${distance(210)} walk in`, chosen: true },
+              { id: 'way-in', kind: 'way-in', lat: 30.5621, lon: -39.4129, label: 'Gap in the wall' },
+            ]}
+          />
         </Part>
 
         <Part name="Dial">

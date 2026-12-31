@@ -3,6 +3,8 @@
 // A place's facts are said the same way everywhere, and what is not known is said to be not known:
 // a blank would read as safe.
 export const uiCopy = {
+  appName: 'Shadowpaths',
+
   // Facts
   parking: 'Parking',
   parkingKinds: { lot: 'Lot', street: 'Street', 'pull-off': 'Pull-off' },
@@ -52,4 +54,11 @@ export const uiCopy = {
   dayAfter: 'The day after',
   today: 'Today',
   yesterday: 'Yesterday',
+
+  // The map
+  zoomIn: 'Nearer',
+  zoomOut: 'Further out',
+  sources: 'Sources',
+  mapNoSignal: 'The map can not be reached. The pins are still where they belong.',
+  mapCannotDraw: 'This device can not draw the map.',
 } as const

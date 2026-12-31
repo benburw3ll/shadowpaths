@@ -4,6 +4,8 @@ import { WifiOff } from 'lucide-react'
 import { type CSSProperties, useEffect, useState, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router'
 import { type Feature, FeaturesContext, type RouteHandle } from '../feature.ts'
+import { useHomeGate } from '../features/start/home-gate.ts'
+import { SetHome } from '../features/start/SetHome.tsx'
 import { onSignedOut } from '../lib/api.ts'
 import { type Tab, tabFor } from '../nav.ts'
 import { Button } from '../ui/Button.tsx'
@@ -38,8 +40,11 @@ export function Shell({ features }: { features: Feature[] }) {
 
   useEffect(() => onSignedOut(() => setSignedOut(true)), [])
 
+  const says = (what: keyof RouteHandle) => matches.some((match) => (match.handle as RouteHandle | undefined)?.[what] === true)
+  const gate = useHomeGate(online)
+  const home = says('withoutHome') ? 'open' : gate
   // One job with nothing around it, such as the card after a walk, hides the tabs.
-  const focus = matches.some((match) => (match.handle as RouteHandle | undefined)?.focus === true)
+  const focus = home !== 'open' || says('focus')
   const [x, y] = light[tabFor(pathname)?.id ?? 'ask']
 
   return (
@@ -53,7 +58,8 @@ export function Shell({ features }: { features: Feature[] }) {
           </div>
         )}
         <main key={pathname} data-focus={focus || undefined} className="min-h-dvh pb-[calc(var(--tabs-room)+1.5rem)] desk:pb-16 desk:pl-[var(--rail-room)]">
-          <Outlet />
+          {home === 'open' && <Outlet />}
+          {home === 'missing' && <SetHome />}
         </main>
         {!focus && <TabBar />}
         <Sheet

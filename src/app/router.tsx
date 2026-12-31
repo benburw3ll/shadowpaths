@@ -7,7 +7,7 @@ import { NoSuchPage, NotBuilt, RouteFault } from './shell/placeholders.tsx'
 import { Shell } from './shell/Shell.tsx'
 
 /** The page that shows every part in every state, in development only: a build leaves it out. */
-const galleryRoutes: RouteObject[] = import.meta.env.DEV ? [{ path: '/gallery', lazy: async () => ({ Component: (await import('./ui/gallery/Gallery.tsx')).Gallery }) }] : []
+const galleryRoutes: RouteObject[] = import.meta.env.DEV ? [{ path: '/gallery', handle: { withoutHome: true }, lazy: async () => ({ Component: (await import('./ui/gallery/Gallery.tsx')).Gallery }) }] : []
 
 /** Whether some route answers this exact path (`/` is also answered by an index route). */
 function answers(routes: RouteObject[], path: string): boolean {

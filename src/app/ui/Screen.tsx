@@ -7,6 +7,8 @@ import { uiCopy } from './copy.ts'
 
 export interface ScreenProps {
   title: ReactNode
+  /** Shows the app's own mark over the title, for the one screen with no tabs and no way back. */
+  brand?: boolean
   /** One sentence under the title. */
   lead?: ReactNode
   /** The path the back arrow goes to. A tab's own screen has none. */
@@ -20,10 +22,16 @@ export interface ScreenProps {
   children?: ReactNode
 }
 
-export function Screen({ title, lead, back, actions, bottom, width = 'reading', children }: ScreenProps) {
+export function Screen({ title, brand, lead, back, actions, bottom, width = 'reading', children }: ScreenProps) {
   return (
     <div className={clsx('settle mx-auto flex w-full flex-col gap-6 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] desk:gap-8 desk:px-10 desk:pt-12', width === 'reading' ? 'max-w-2xl' : 'max-w-6xl')}>
       <header className="flex flex-col gap-2 px-1">
+        {brand && (
+          <p className="wide m-0 mb-6 flex items-center gap-3 text-lead font-semibold desk:mb-10">
+            <img src="/icons/icon.svg" alt="" width={48} height={48} className="rounded-[0.8rem]" />
+            {uiCopy.appName}
+          </p>
+        )}
         {back !== undefined && (
           <Link to={back} className="press -ml-2 inline-flex min-h-12 items-center gap-2 self-start rounded-chip px-2 text-body font-semibold text-beam-ink no-underline">
             <ArrowLeft aria-hidden size={23} strokeWidth={2.2} />

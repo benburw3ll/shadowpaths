@@ -22,9 +22,9 @@ const throwaway = defineFeature({
   links: [{ to: '/throwaway', label: 'Throwaway link', about: 'Where it goes' }],
 })
 
-function open(path: string) {
-  // Home is not what this file is about: the shell is handed no answer about it.
-  vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
+/** With no answer from the app nobody can say whether there is a Home, and every screen opens. */
+function open(path: string, answer: () => Promise<Response> = () => Promise.reject(new TypeError('Failed to fetch'))) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(answer)
   const router = createMemoryRouter(buildRoutes([...FEATURES, throwaway]), { initialEntries: [path] })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -43,6 +43,13 @@ describe('the shell', () => {
     await userEvent.click(screen.getByRole('link', { name: /Throwaway link/ }))
     expect(await screen.findByRole('heading', { name: 'A screen of its own' })).toBeTruthy()
     expect(screen.getByRole('navigation')).toBeTruthy()
+  })
+
+  it('shows Set Home in place of any screen while there is no Home', async () => {
+    open('/throwaway', () => Promise.resolve(Response.json({ home: null, others: [] })))
+    expect(await screen.findByRole('heading', { name: 'Where is Home?' })).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'A screen of its own' })).toBeNull()
   })
 
   it('hides the tabs on a screen that is one job', async () => {

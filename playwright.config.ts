@@ -19,6 +19,8 @@ export default defineConfig({
     colorScheme: 'dark',
     locale: 'en-US',
     trace: 'retain-on-failure',
+    // The map needs WebGL, which a machine with no graphics card draws in software.
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
   },
   projects: [
     { name: 'phone', use: { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },

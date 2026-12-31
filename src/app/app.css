@@ -91,6 +91,11 @@
   --contour-lit: rgb(112 188 255 / 0.62);
   --beam-glow: rgb(44 118 240 / 0.34);
 
+  /* A light map is turned dark in the browser and laid on blue paper (.map-light below). */
+  --map-paper: #0a2560;
+  --map-ink: invert(1) hue-rotate(180deg) saturate(1.1) brightness(1);
+  --map-blend: screen;
+
   /* Room the tab bar takes at the bottom of a phone. The shell sets it to nothing on a desktop. */
   --tabs-room: calc(5.75rem + env(safe-area-inset-bottom));
   --rail-room: 0rem;
@@ -147,6 +152,9 @@
     --contour: rgb(30 92 190 / 0.13);
     --contour-lit: rgb(20 96 220 / 0.4);
     --beam-glow: rgb(255 255 255 / 0.8);
+    --map-paper: transparent;
+    --map-ink: none;
+    --map-blend: normal;
   }
 }
 
@@ -305,6 +313,27 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* --- The map --------------------------------------------------------------------------------- */
+
+.map .maplibregl-map {
+  font: inherit;
+  isolation: isolate;
+}
+
+/* The words of the pressed pin lie over the other pins. */
+.map .maplibregl-marker:has([aria-expanded='true']) {
+  z-index: 1;
+}
+
+.map-light .maplibregl-map {
+  background: var(--map-paper);
+}
+
+.map-light .maplibregl-canvas {
+  filter: var(--map-ink);
+  mix-blend-mode: var(--map-blend);
 }
 
 /* --- The ground ------------------------------------------------------------------------------ */

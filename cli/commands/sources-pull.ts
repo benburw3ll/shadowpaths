@@ -107,6 +107,7 @@ export const command = defineCommand({
 
       const { counts } = result
       io.out(`${counts.new} new, ${counts.joined} already in the list, ${counts.retired} retired before and left so, ${counts.private} on private ground and left out.`)
+      if (counts.plain > 0) io.out(`${counts.plain} listed places that are no old works were left out.`)
       if (result.close > 0) io.out(`${result.close} new places are within 150 m of another with a different name. The app can merge two that are one.`)
       if (result.status === 'done' && records.length > 0) {
         const [lats, lons] = [records.map((record) => record.at.lat), records.map((record) => record.at.lon)]

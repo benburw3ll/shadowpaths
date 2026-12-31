@@ -23,7 +23,7 @@ const TRAIL = { railway: 'abandoned', highway: 'path', foot: 'designated', name:
 
 export const zzMap: readonly MapFeature[] = [
   // Example Mill Ruins, in a state forest: a pull-off on this side of the stream, a lot on the other.
-  node(MILL, 1, [0, 0], { historic: 'ruins', name: 'Example Mill Ruins', dog: 'leashed', wikidata: 'Q0001' }),
+  node(MILL, 1, [0, 0], { historic: 'ruins', name: 'Example Mill Ruins', dog: 'leashed', wikidata: 'Q0001', 'ref:nrhp': '00000004' }),
   node(MILL, 2, [-95, -70], { amenity: 'parking', parking: 'layby', surface: 'gravel' }),
   way(MILL, 3, { highway: 'path' }, [-95, -70], [-60, -50], [-55, 10], [0, 0]),
   node(MILL, 4, [-60, -50], { barrier: 'entrance' }),
@@ -103,7 +103,10 @@ export function itemsAnswer(kind: string): string {
   return JSON.stringify({ head: { vars: [] }, results: { bindings } })
 }
 
-/** The register's rows: the elevator, and the kiln under another name and a street away. */
+/**
+ * The register's rows: the elevator, the kiln under another name and a street away, a house beside the
+ * elevator's street, and the mill under a name that says nothing of a mill.
+ */
 export const listingsPage = (): string =>
   JSON.stringify({
     type: 'FeatureCollection',
@@ -111,6 +114,8 @@ export const listingsPage = (): string =>
       [
         ['00000001', 'Mockford Grain Elevator', ELEVATOR],
         ['00000002', 'Kiln, Sample', at([400, 0], OLD_KILN)],
+        ['00000003', 'Sample House', at([0, 300], ELEVATOR)],
+        ['00000004', 'Example Company Site', MILL],
       ] as const
     ).map(([number, name, { lat, lon }]) => ({ type: 'Feature', properties: { NRIS_Refnum: number, RESNAME: name }, geometry: { type: 'Point', coordinates: [lon, lat] } })),
   })

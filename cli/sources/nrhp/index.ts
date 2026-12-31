@@ -1,6 +1,8 @@
 // A finder: the National Register of Historic Places (docs/adr/0004, decision 1). It keeps a
 // listing's number, its name and its point. A listing says nothing about whether anyone may enter,
-// so it never sets an access: it can only make a place seen from the road worth the stop.
+// so it never sets an access: it can only make a place seen from the road worth the stop. Most of the
+// register is houses, banks and churches, so only old works are brought in from it; any other listing
+// is kept only for a place that is in the list already.
 import { z } from 'zod'
 import type { Fetching } from '../files.ts'
 import { type Layer, fetchPages, readPages } from '../arcgis.ts'
@@ -21,6 +23,11 @@ const layerFor = (state: string): Layer<z.infer<typeof Listing>> => ({
 })
 
 export const fetchRegister = (fetching: Fetching, state: string): Promise<string> => fetchPages(fetching, `nrhp-${state}.ndjson`, layerFor(state))
+
+const OLD_WORKS = /\b(mills?|mines?|bridges?|kilns?|furnaces?|quarr(y|ies)|elevators?|forts?|depots?|ruins?)\b/i
+
+/** Whether a listing's name says it is something odd to walk to. The register has no field that does. */
+export const isOldWorks = (name: string): boolean => OLD_WORKS.test(name)
 
 /** Register numbers are eight digits or more, and some copies lose the zeros they begin with. */
 export const listingRef = (number: string): string | null => (/^\d{4,9}$/.test(number.trim()) ? number.trim().padStart(8, '0') : null)

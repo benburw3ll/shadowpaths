@@ -5,6 +5,7 @@ import { itemsAnswer } from '../../../fixtures/sources/index.ts'
 import { type FakeCheckout, fakeCheckout } from '../../lib/fake-checkout.ts'
 import { fakeIo } from '../../lib/fake-io.ts'
 import { runnerFor } from '../../lib/run.ts'
+import { DEFAULT_KINDS } from '../kinds.ts'
 import { fetchItems, itemRecords } from './index.ts'
 
 let checkout: FakeCheckout
@@ -30,6 +31,13 @@ function slowService(answer: (kind: string) => string) {
 }
 
 describe('the Wikidata adapter', () => {
+  it('asks for no mine, quarry or dam, which may be at work', () => {
+    const kinds = DEFAULT_KINDS.filter(({ source }) => source === 'wikidata').map(({ kind }) => kind)
+    expect(kinds).toContain('Q109607')
+    // A quarry is a kind of mine, so asking for mines would bring both.
+    for (const working of ['Q820477', 'Q188040', 'Q12323']) expect(kinds).not.toContain(working)
+  })
+
   it('asks about one kind at a time, names the app, and keeps nothing of a query that was cut short', async () => {
     const broken = slowService((kind) => itemsAnswer(kind).slice(0, kind === 'Q59772' ? 40 : undefined))
     await expect(fetchItems({ io: broken.io, contact: '', fresh: false }, 'zz', ['Q109607', 'Q59772'])).rejects.toThrow('broken answer')

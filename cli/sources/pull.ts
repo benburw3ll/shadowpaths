@@ -19,6 +19,7 @@ import type { NearMap } from './extract.ts'
 import { isBuiltLine, lineFor } from './kinds.ts'
 import type { KnownPlaces, KnownSource } from './known.ts'
 import type { LandIndex } from './land.ts'
+import { isOldWorks } from './nrhp/index.ts'
 import type { SourceRecord } from './record.ts'
 
 export interface BringParts {
@@ -36,7 +37,7 @@ export interface BringParts {
   at: string
 }
 
-export type Outcome = 'new' | 'joined' | 'retired' | 'private'
+export type Outcome = 'new' | 'joined' | 'retired' | 'private' | 'plain'
 
 /** Whose word on where a place is counts more (docs/adr/0004, decision 5). */
 const PLACES_IT = ['padus', 'nrhp', 'wikidata', 'osm']
@@ -85,6 +86,9 @@ export function bring(record: SourceRecord, parts: BringParts): { writes: Write[
     const better = PLACES_IT.indexOf(record.source) > best || (here.source === record.source && here.source_ref === record.source_ref)
     const moved = here.lat === null || here.lon === null || distanceM({ lat: here.lat, lon: here.lon }, record.at) > SAME_PIN_M
     if (here.lat === null || (better && moved)) draft = setFact(draft, { fact: 'location', value: record.at, ...evidence })
+  } else if (record.source === 'nrhp' && !isOldWorks(record.name)) {
+    // A listed house or bank is nothing odd, and as an extra it would crowd out what is.
+    return { writes: [], outcome: 'plain', close: false }
   } else {
     // The same words the app's own check uses: a place it would retire as private is not brought in.
     const pinned = bestPin(record, parts)
@@ -216,7 +220,7 @@ export async function runPull(db: Database, records: readonly SourceRecord[], pa
   const budget = pull.rows_per_day - pull.spent_today
   // What this pull itself wrote earlier today, so that the mark holds the whole day's.
   const earlier = mark?.day === day ? mark.rows : 0
-  const counts: Record<Outcome, number> = { new: 0, joined: 0, retired: 0, private: 0 }
+  const counts: Record<Outcome, number> = { new: 0, joined: 0, retired: 0, private: 0, plain: 0 }
   let [spent, close, rate] = [0, 0, ROWS_EACH]
   let last = mark?.ref ?? null
   const markNow = (more = 0) => (last === null ? null : markText({ ref: last, day, rows: earlier + spent + more }))

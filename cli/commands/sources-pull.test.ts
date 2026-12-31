@@ -192,7 +192,7 @@ describe('sources-pull wikidata and nrhp', () => {
     await pull.run(['wikidata', 'zz'], fake.io)
     return { asked, said: fake.out.join('\n') }
   }
-  const sourcesOf = (name: string) => rows("SELECT s.source, s.source_ref, s.name, s.url FROM place_sources s JOIN places p ON p.id = s.place_id WHERE p.name = ? AND s.source_ref <> 'node/-9' ORDER BY s.source", name)
+  const sourcesOf = (name: string) => rows("SELECT s.source, s.source_ref, s.name, s.url FROM place_sources s JOIN places p ON p.id = s.place_id WHERE p.name = ? AND s.source_ref <> 'node/-9' AND s.name IS NOT NULL ORDER BY s.source", name)
 
   it('joins an item to the place the map says it is, and takes its line and its article address', TIME, async () => {
     await run('osm', 'zz')
@@ -228,7 +228,18 @@ describe('sources-pull wikidata and nrhp', () => {
     expect((await place('Example Mill')).lat).toBeGreaterThan(30.564)
     await run('osm', 'zz')
     expect((await place('Example Mill')).lat).toBeCloseTo(30.563, 6)
-    expect(await rows("SELECT 1 FROM place_sources WHERE place_id = (SELECT id FROM places WHERE name = 'Example Mill')")).toHaveLength(3)
+    expect(await rows("SELECT 1 FROM place_sources WHERE name IS NOT NULL AND place_id = (SELECT id FROM places WHERE name = 'Example Mill')")).toHaveLength(3)
+  })
+
+  it('leaves a listed house out, counts it, and keeps any listing of a place in the list', TIME, async () => {
+    await run('osm', 'zz')
+    const said = await run('nrhp', 'zz')
+    // The house has a street and a parking spot by it, so it would have been one more extra.
+    expect(await rows("SELECT name FROM places WHERE name LIKE '%House%'")).toEqual([])
+    expect(await rows("SELECT 1 FROM place_sources WHERE source_ref = '00000003'")).toEqual([])
+    expect(said).toContain('1 listed places that are no old works were left out.')
+    // The map gave the mill's number, so a name that says nothing of a mill is no bar.
+    expect(await rows("SELECT p.name AS place, s.name FROM place_sources s JOIN places p ON p.id = s.place_id WHERE s.source_ref = '00000004'")).toEqual([{ place: 'Example Mill Ruins', name: 'Example Company Site' }])
   })
 
   it('makes a listing by a road an extra and never a pick, and leaves one with no parking a candidate', TIME, async () => {

@@ -24,8 +24,9 @@ const PARK_KINDS: Readonly<Partial<Record<LandKind, string>>> = {
 }
 
 /**
- * Wikidata's items by their kind. A dam or a quarry is left out: an item does not say whether it is
- * still worked, and most of them are.
+ * Wikidata's items by their kind, and every kind of that kind comes with it. A mine and a dam are left
+ * out, and with the mine a quarry, which counts as one: an item seldom says whether it is still
+ * worked, and many are. The open map has the old ones, and says that they are old.
  */
 const ITEM_KINDS: Readonly<Record<string, string>> = {
   Q109607: 'ruins', // ruins
@@ -34,7 +35,6 @@ const ITEM_KINDS: Readonly<Record<string, string>> = {
   Q350895: 'ghost-town', // abandoned village
   Q357685: 'rail-bed', // abandoned railway
   Q4663385: 'rail-bed', // former railway station
-  Q820477: 'industrial', // mine
   Q59772: 'industrial', // lime kiln
   Q852190: 'quirky', // shipwreck
 }

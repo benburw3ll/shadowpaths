@@ -9,8 +9,9 @@
   "scripts": {
     "prepare": "lefthook install",
     "check:personal": "node scripts/check-personal.mjs",
-    "test": "node --test",
-    "check": "pnpm check:personal && pnpm test"
+    "check:fixtures": "node scripts/check-fixtures.mjs",
+    "test": "node --test \"scripts/**/*.test.mjs\"",
+    "check": "pnpm check:personal && pnpm check:fixtures && pnpm test"
   },
   "devDependencies": {
     "lefthook": "2.3.3"

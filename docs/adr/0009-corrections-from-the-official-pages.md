@@ -80,10 +80,14 @@ Each names the file that holds it.
 31. **A data set never loosens what a dig read** (decision 9). When a page a dig read says that dogs are banned, or that a place is only to look at, a check or a pull that finds otherwise leaves a `checks` row and changes nothing. Only the owner changes it, on the place's page or, for the access, with a card. In the same function.
 32. **The check writes `isolated` as well** (decision 14, step 2, which names six facts). Its guess is the seventh. In `src/worker/features/check/run.ts`.
 
+### To ADR 0007, the ask
+
+33. **A chosen place that has been walked is let go** (decision 6). It has nothing left to be chosen for, so the device forgets it the next time the Ask tab opens with a signal. A place chosen from "you've already been", to walk it again, stays chosen. In `src/app/features/ask/recheck.ts`.
+
 ### To what the issues say
 
-33. **Undoing what retired a place brings it back** (issue #31 names only "bring this place back"). Three more things take a place out of `retired` when never again put it there: Undo of the walk, a rating of the seed's that is changed away from never again or unticked, and a walk of the seed's that is tied to another place or to none. Deleting a walk later does not. Each writes a `checks` row with the fact `state` and the source `owner`, as "bring this place back" does. In `src/worker/features/walks/walks.ts` and `src/worker/features/seed/review.ts`.
-34. **The last dig is a link** (issue #45 says that it shows the next time the app opens). It stands under the dig button on the picks screen once a dig has ended, and in Settings. In `src/app/features/digs/DigButton.tsx` and `src/app/features/digs/index.ts`.
+34. **Undoing what retired a place brings it back** (issue #31 names only "bring this place back"). Three more things take a place out of `retired` when never again put it there: Undo of the walk, a rating of the seed's that is changed away from never again or unticked, and a walk of the seed's that is tied to another place or to none. Deleting a walk later does not. Each writes a `checks` row with the fact `state` and the source `owner`, as "bring this place back" does. In `src/worker/features/walks/walks.ts` and `src/worker/features/seed/review.ts`.
+35. **The last dig is a link** (issue #45 says that it shows the next time the app opens). It stands under the dig button on the picks screen once a dig has ended, and in Settings. In `src/app/features/digs/DigButton.tsx` and `src/app/features/digs/index.ts`.
 
 ## Consequences
 

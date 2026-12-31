@@ -4,7 +4,7 @@ Guidance for AI coding agents (and humans) working in this repo. `CLAUDE.md` imp
 
 ## Where things stand
 
-Shadowpaths finds the owner and their dog somewhere new to walk: odd, abandoned, industrial, urban or wild places within a drive time the owner gives, each with a real place to park. It remembers every walk, keeps a walked place out of the picks until its cooldown has passed, and learns what the owner likes from a short card filled in after each walk. It replaces a long chat thread that repeated places, sent the owner to places with nowhere to park and kept no record. It is for one person, on their phone first and on a desktop too. Nothing is built yet: `docs/` holds the architecture, the Roadmap and the decisions, `scripts/` holds the repo's guards and the gate, and `.github/` holds CI and the issue templates. The repo is public, so rule 1 below carries more weight here than anywhere.
+Shadowpaths finds the owner and their dog somewhere new to walk: odd, abandoned, industrial, urban or wild places within a drive time the owner gives, each with a real place to park. It remembers every walk, picks only places the owner has not walked (a walked place may still show beside the picks, marked "you've already been"), and learns what the owner likes from a short card filled in after each walk. It is for one person, on their phone first and on a desktop too. Nothing is built yet: `docs/` holds the architecture, the Roadmap and the decisions, `scripts/` holds the repo's guards and the gate, and `.github/` holds CI and the issue templates. The repo is public, so rule 1 below carries more weight here than anywhere.
 
 Design: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`.
 
@@ -16,27 +16,28 @@ Use these words everywhere: issues, PRs, docs, prompts and UI.
 
 - **Place:** one spot worth walking or looking at. It has a name, a location, tags, an access status, a source and at least one parking spot.
 - **Parking spot:** the pin where the car goes, with its kind (lot, street, pull-off). Any legal spot counts, and the kind is always shown.
-- **Access:** whether the owner may be there. `walkable` is legal to walk, `view-only` is seen from a public road or sidewalk, `unknown` has not been checked, `private` is never suggested.
+- **Access:** whether the owner may be there. `walkable` is legal to walk, `view-only` is seen from a public road or sidewalk, `unknown` has not been checked, `private` is never suggested. A view-only place is never a pick; a rare standout may show as an extra.
+- **Dogs:** whether dogs are allowed at a place: `allowed`, `banned` or `unknown`. A place that bans dogs is never a pick.
 - **Tag:** a kind-of-place label the owner filters on (abandoned, quirky, nature, state park, industrial, urban and so on).
 - **Isolated:** few or no people, and no narrow path where the owner gets stuck behind other walkers. Other dogs are not the concern.
 - **Home:** the start point drive times are measured from. It lives in the private database, never in git.
 - **Ask:** one request for a walk: the start point, a drive time with its flex of 5 to 10 minutes either way, a walk length, tags and isolated.
-- **Pick:** one place answered to an ask, with the reason it was chosen. A suggestion is a place, its parking spot and what is there, never a drawn route.
+- **Pick:** one place answered to an ask, with the reason it was chosen. A pick is a place the owner has not walked. A suggestion is a place, its parking spot and what is there, never a drawn route.
+- **Already been:** a walked place that fits an ask. It is never a pick, but may show beside the picks as a side option marked "you've already been". Nothing is hidden for a set time; only a place rated never again stays out.
 - **Walk:** one logged visit to a place.
-- **Card:** the short form filled in after every walk: a rating, a few tick-boxes and a note.
-- **Cooldown:** the time a walked place stays out of the picks. After it, the place may come back marked "you've already been".
-- **Dig:** the AI research run the owner starts with a button. It looks for new places for one ask, checks them and saves the ones that pass.
-- **Source:** where a place came from: an open data set, a dig, the import of the old thread, or typed in by the owner.
+- **Card:** the short form filled in after every walk: a rating (loved, fine, never again), four tick-boxes (parking, people, access problem, would come back) and a note.
+- **Dig:** the AI research run the owner starts with a button. It looks for new places for one ask, checks them and saves the ones that pass. Nothing runs it on a schedule.
+- **Source:** where a place came from: an open data set, a dig, the one-time seed of places the owner already knew, or typed in by the owner.
 - **Taste:** what the app has learned the owner likes, shown on a page the owner can correct.
 
 ## Hard rules
 
 1. **Nothing personal enters git.** No names, accounts, addresses, health, money, photos, tokens or keys; no Windows user folder and no hard-coded time zone in code. `pnpm check` runs `scripts/check-personal.mjs`; the pre-commit hook refuses `data/`, `secrets/`, `.env*`, key files and secret-shaped strings. Tests use synthetic data only. Issues and PRs say "the owner".
 2. **Never commit straight to `main`.** No force pushes, never skip hooks (`--no-verify`). Every change lands through a PR whose `pnpm check` check passed.
-3. **AI with a budget.** Every model call goes through one place that counts and caps it; tests use a fake client. Never raise a cap or add a path around it without the owner's OK.
-4. **The owner's places stay out of git.** Home, the walks, the imported thread, the taste and the place list itself live only in the hosted database behind the owner's sign-in. The repo is public: fixtures, screenshots, issues and docs use invented places in invented towns, and nothing names the owner's region.
-5. **No pick without a parking spot and an access status.** A place with no parking spot, or with access `unknown` or `private`, is never a pick. The query that builds picks enforces it, and a test proves it.
-6. **Private land is never shown as walkable.** A `view-only` place says so on its pick. A place found posted or fenced becomes `private` and stays out for good.
+3. **AI with a budget.** Every model call goes through one place that counts and caps it; tests use a fake client. The dig is the only feature that calls a model, and it stops at the monthly cap in settings (the owner set $20). Never raise a cap or add a path around it without the owner's OK.
+4. **The owner's places stay out of git.** Home, the walks, the seed list, the taste and the place list itself live only in the hosted database behind the owner's sign-in. The repo is public: fixtures, screenshots, issues and docs use invented places in invented towns. Code may name a state (a data source for that state's parks, say); nothing finer than a state, so no county, town or real place.
+5. **No pick without a parking spot, a known access and dogs allowed.** A place with no parking spot, with access `unknown`, `view-only` or `private`, or with dogs `banned`, is never a pick. Dogs `unknown` is shown as unknown. The query that builds picks enforces it, and a test proves it.
+6. **Private land is never shown as walkable.** A view-only place shows only as a rare standout extra, marked "look from the road". A place found posted or fenced becomes `private` and stays out for good.
 7. **Nothing invented.** Every place keeps its source and the date it was last checked. What a dig finds is checked against map data (the location resolves, the parking spot exists) before it is saved, and a find that can't be checked is dropped, never shown.
 8. **CI never runs on the owner's machine.** The repo is public, so `CI_RUNNER` stays unset and jobs run on GitHub's runners.
 
@@ -80,7 +81,7 @@ The app is for one owner. There are no user accounts and no tenants: it is hoste
 
 - **Setup:** Node 26.13.0 (`.node-version`) and pnpm 12 (`npm i -g pnpm@12`). `pnpm install` at the repo root also installs the git hooks.
 - **Gate:** `pnpm check` runs the personal-values check and the tests. It must pass before every PR, and CI's `pnpm check` job is the merge gate.
-- **Stack:** planned, and O1's ADRs decide it. The starting point is the shape the owner's other hosted app already uses: TypeScript, a React app that installs to a phone's home screen, one Cloudflare Worker on the free plan, a D1 database with migrations, and Cloudflare Access in front. There is no app code and no `dev` or `build` command yet.
+- **Stack:** planned, and O1's ADRs decide it. The starting point is the shape the owner's other hosted app already uses: TypeScript, a React app that installs to a phone's home screen, one Cloudflare Worker on the free plan, a D1 database with migrations, and Cloudflare Access in front. The map, drive times and address lookup use free and open services (the owner's call), and the navigate button hands the parking spot to the phone's own maps app. There is no app code and no `dev` or `build` command yet.
 - **Hooks** (`lefthook.yml`): pre-commit `scripts/guard-staged.mjs` (forbidden paths, secret-shaped strings, gitleaks when installed), commit-msg `scripts/check-commit-msg.mjs` (Conventional Commits), pre-push `scripts/guard-push.mjs` (no push to `main`). If a hook blocks you, fix the cause.
 - **CI** (`.github/workflows/ci.yml`) runs on GitHub's runners. The repo variable `CI_RUNNER` stays unset (hard rule 8): a public repo's PRs must never run on the owner's machine.
 - **Ports:** the dev server listens on 5210 (`.claude/launch.json`), a port no other repo of the owner's uses. Anything else binds a free port and writes it down; never hard-code one.

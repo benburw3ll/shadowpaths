@@ -17,11 +17,12 @@ What the user-level `scribe` skill needs to know about this repo. The board's nu
 
 The repo, its issues and its PRs are public.
 
-- Say "the owner". Never their name, their home region, a town near them, or anything about their home.
+- Say "the owner". Never their name or anything about their home. A state may be named (the owner's call, 2026-12-30); nothing finer, so no county, town or real place.
 - **Never name a real place the owner has walked or might walk.** Examples are invented: "Example Mill Ruins" in "Sampletown", "Sample County Rail Bed".
-- Never quote the old chat thread or its export. They hold real places.
+- Never paste the owner's seed list or anything taken from it. It holds real places, and it is a private file outside the repo.
+- The app has nothing to do with any chat assistant the owner used before. No story, screen or doc names one or builds an import for one.
 - Nothing about the dog beyond "the dog".
-- Use the terms in `AGENTS.md` as they are written: place, parking spot, access, tag, ask, pick, walk, card, cooldown, dig, source, taste, Home.
+- Use the terms in `AGENTS.md` as they are written: place, parking spot, access, dogs, tag, ask, pick, already been, walk, card, dig, source, taste, Home.
 
 ## What only this repo does
 

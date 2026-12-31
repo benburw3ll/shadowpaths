@@ -1,0 +1,24 @@
+{
+  // Shared by every tsconfig in the repo. Each folder's own tsconfig.json adds the libraries and
+  // types of the place its code runs: the browser, the Worker, or Node.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    // Relative imports carry their .ts or .tsx extension, and only syntax that can be erased is
+    // used, so Node runs the CLI and the shared code as they are, with no build step.
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
+  }
+}

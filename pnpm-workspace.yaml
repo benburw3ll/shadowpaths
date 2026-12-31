@@ -5,6 +5,9 @@ savePrefix: ''
 # Supply-chain guard: refuse any package version published less than 3 days ago.
 minimumReleaseAge: 4320
 # Dependency install scripts only run when listed as true here. lefthook's isn't needed: the root
-# "prepare" script installs the hooks.
+# "prepare" script installs the hooks. esbuild and workerd ship their binaries as platform
+# packages, and their install scripts only check them, so neither needs to run.
 allowBuilds:
   lefthook: false
+  esbuild: false
+  workerd: false

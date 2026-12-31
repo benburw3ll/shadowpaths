@@ -1,0 +1,43 @@
+// The Worker's config: names, binding names and flags only. FROZEN after wave 1.
+//
+// No deployment value is in this file (docs/adr/0001, decision 18): no account id, no database id,
+// no host name, no route, no Access value. The deploy command joins the ids from the private folder
+// to the built copy of this config in dist/, and every key is a Worker secret that the owner places.
+// A test (tests/node/wrangler-config.test.ts) reads this file and proves it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shadowpaths",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // The app is served on the Worker's workers.dev host. Version URLs are public when they are on,
+  // so they are off: there is no second door (docs/adr/0001, decision 6).
+  "workers_dev": true,
+  "preview_urls": false,
+  // Every request runs the Worker first, so the owner check comes before any file or route
+  // (docs/adr/0001, decision 3). An unknown path gets the app's own page.
+  "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  // One D1 database (docs/adr/0001, decision 8). Its id is joined in at deploy time.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shadowpaths",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // A dig is a job, not a request (docs/adr/0006, decision 9). Only POST /api/v1/digs starts one.
+  "workflows": [
+    {
+      "name": "shadowpaths-dig",
+      "binding": "DIG_WORKFLOW",
+      "class_name": "DigWorkflow"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+  // Nothing runs on a schedule: there is no "triggers" entry, and a test proves it.
+}

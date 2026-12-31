@@ -6,11 +6,24 @@ Tell it how far you want to drive and what kind of place you are in the mood for
 
 ## Where it stands
 
-Nothing is built yet. The plan is being written in the open:
+The skeleton runs: one Cloudflare Worker serves a React app and its API, and each feature has its place. The features themselves come next. The plan is written in the open:
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the planned shape and the Roadmap.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the shape and the Roadmap.
 - [docs/adr/](docs/adr/) holds the decisions as they are made.
 - [AGENTS.md](AGENTS.md) has the words the project uses and the rules every change follows.
+
+## Run it
+
+Node 26 and pnpm 12.
+
+```sh
+pnpm install
+pnpm dev      # the app and its API at http://127.0.0.1:5210, with local state in .dev-home/
+pnpm check    # the guards, types, lint, tests and a build
+pnpm sp       # the commands for the owner's machine
+```
+
+Tests never reach the network: every outside service sits behind a seam with a fake.
 
 ## What it will not do
 

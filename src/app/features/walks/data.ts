@@ -5,26 +5,15 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { Id } from '../../../shared/contracts/core.ts'
+import { ShownPlace } from '../../../shared/contracts/ask.ts'
 import { PlaceSearchAnswer, WalkDeleted, type WalkInput, WalkList, WalkMap, WalkPlace, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
 import { api } from '../../lib/api.ts'
 import { readFromDevice } from '../../lib/offline.ts'
 
 const always = { networkMode: 'always' } as const
 
-/**
- * What the ask keeps as the chosen pick is the ask's own shape. The walk form reads two ids out of
- * it, wherever they sit, and asks the API for the rest.
- */
-const ChosenIds = z.looseObject({}).transform((kept, context) => {
-  const at = (...path: string[]) => path.reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined), kept)
-  const first = (...found: unknown[]) => found.find((value): value is Id => Id.safeParse(value).success)
-  const place = first(at('place_id'), at('place', 'id'), at('place', 'place_id'), at('pick', 'place_id'), at('id'))
-  const spot = first(at('parking_spot_id'), at('parking_spot', 'id'), at('spot', 'id'), at('parking', 'id'), at('pick', 'parking_spot', 'id'), at('place', 'parking_spot', 'id'))
-  if (place !== undefined) return { place, spot }
-  context.addIssue({ code: 'custom', message: 'no place in it' })
-  return z.NEVER
-})
+/** The two ids the walk form reads out of the chosen pick (`ChosenPick` in ../ask/data.ts). It asks the API for the rest. */
+const ChosenIds = z.object({ place: z.object({ place_id: ShownPlace.shape.place_id, spot: ShownPlace.shape.spot.pick({ id: true }) }) })
 
 /** The place the owner last chose from their picks, while no walk there has been logged since. */
 export function useChosenPick(wanted: boolean) {
@@ -33,9 +22,10 @@ export function useChosenPick(wanted: boolean) {
     queryFn: async () => {
       const kept = await readFromDevice('chosen-pick', ChosenIds).catch(() => null)
       if (kept === null) return null
-      const place = await api(WalkPlace, `/walks/places/${kept.value.place}`).catch(() => null)
+      const { place_id, spot } = kept.value.place
+      const place = await api(WalkPlace, `/walks/places/${place_id}`).catch(() => null)
       if (place === null || (place.last_logged_at !== null && place.last_logged_at > kept.savedAt)) return null
-      return { place, spot: kept.value.spot }
+      return { place, spot: spot.id }
     },
     enabled: wanted,
     staleTime: 0,
@@ -89,10 +79,10 @@ export function useWalk(id: string) {
   return useQuery({ queryKey: walkKey(id), queryFn: () => api(WalkView, `/walks/${id}`), ...always })
 }
 
-/** What a walk or its card changes: the log, the place, the picks and the taste. */
+/** What a walk or its card changes: the log, the place, the picks and the taste. The walk itself was just answered. */
 function useForgetRest() {
   const client = useQueryClient()
-  return () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'start' && queryKey[1] !== 'one', refetchType: 'none' })
+  return () => client.invalidateQueries({ predicate: ({ queryKey: [feature, what] }) => feature !== 'start' && !(feature === 'walks' && what === 'one'), refetchType: 'none' })
 }
 
 /** What is done to one walk is done in turn, so the last tap is the one that stands. */

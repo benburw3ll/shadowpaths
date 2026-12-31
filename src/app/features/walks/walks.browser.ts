@@ -1,19 +1,22 @@
 // Logging a walk as the owner does it, standing at the car. Each test takes back what it logged, so
 // the next one finds the invented places as they were.
 import type { Page } from '@playwright/test'
-import { placeId } from '../../../../fixtures/sample-county/index.ts'
+import { fixtureId, placeId } from '../../../../fixtures/sample-county/index.ts'
 import { WalkView } from '../../../shared/contracts/walks.ts'
 import { answer, expect, shot, test } from '../../../../tests/browser/harness.ts'
 
 const MILL = placeId('Example Mill Ruins')
 
-/** Keeps a chosen pick on the device, as the ask does. */
-async function choose(page: Page, place_id: string): Promise<void> {
+/** Keeps the mill as the chosen pick on the device, with the two ids the form reads of what the ask keeps. */
+async function choose(page: Page): Promise<void> {
   await page.goto('/walks/new')
-  await page.evaluate(async (id) => {
-    const { keepOnDevice } = await import('/src/app/lib/offline.ts' as string)
-    await keepOnDevice('chosen-pick', { parse: (value: unknown) => value }, { place_id: id })
-  }, place_id)
+  await page.evaluate(
+    async (chosen) => {
+      const { keepOnDevice } = await import('/src/app/lib/offline.ts' as string)
+      await keepOnDevice('chosen-pick', { parse: (value: unknown) => value }, chosen)
+    },
+    { place: { place_id: MILL, spot: { id: fixtureId('spot', 1, 1) } } },
+  )
   await page.reload()
 }
 
@@ -44,7 +47,7 @@ async function undo(page: Page): Promise<void> {
 }
 
 test('a walk at the chosen pick is saved with one tap, and Undo takes it back', async ({ page }) => {
-  await choose(page, MILL)
+  await choose(page)
   await expect(page.getByRole('heading', { name: 'Example Mill Ruins' })).toBeVisible()
   await expect(page.getByText('Pull-off, 460 ft walk in')).toBeVisible()
   const loved = page.getByRole('button', { name: 'Loved it' })
@@ -113,7 +116,7 @@ test('Undo just after typing a note leaves nothing logged', async ({ page }) => 
 })
 
 test('with the network off the answer stays on the screen, and nothing is kept on the device', async ({ page, context, problems }) => {
-  await choose(page, MILL)
+  await choose(page)
   await expect(page.getByRole('heading', { name: 'Example Mill Ruins' })).toBeVisible()
   const before = await keptOnDevice(page)
   await context.setOffline(true)

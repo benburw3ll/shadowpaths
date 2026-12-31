@@ -48,11 +48,12 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 
 /**
  * Keeps a value under one of the two keys, in place of what was there. The value must pass
- * `schema`; what `schema` strips is not kept.
+ * `schema`; what `schema` strips is not kept. A copy that is only put right names when it was first
+ * kept, as `savedAt`.
  */
-export async function keepOnDevice<T>(key: DeviceKey, schema: z.ZodType<T>, value: T): Promise<void> {
+export async function keepOnDevice<T>(key: DeviceKey, schema: z.ZodType<T>, value: T, savedAt = new Date().toISOString()): Promise<void> {
   checkKey(key)
-  const kept: Kept<T> = { value: schema.parse(value), savedAt: new Date().toISOString() }
+  const kept: Kept<T> = { value: schema.parse(value), savedAt }
   await run('readwrite', (store) => store.put(kept, key))
   // Asks the browser not to clear it when space runs short. A "no" changes nothing here.
   await navigator.storage?.persist?.().catch(() => false)

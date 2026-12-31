@@ -206,6 +206,17 @@ describe('checks 6 to 8: a claim only makes a place more careful', () => {
     expect(await spotsOf(on_trunk.place.id)).toEqual([])
   })
 
+  it('keeps no claimed spot too far from the place to walk from', async () => {
+    const parking = PUMP_HOUSE.parking!
+    // About 900 m north of the place, then about 1,100 m, then most of a degree away.
+    for (const [lat, kept] of [[PUMP_HOUSE.lat + 0.0081, 1], [PUMP_HOUSE.lat + 0.0099, 0], [30.05, 0]] as const) {
+      await emptyDatabase()
+      await loadSample({ home: true })
+      const { place } = await placed({ ...PUMP_HOUSE, parking: { ...parking, lat, lon: PUMP_HOUSE.lon } }, bare)
+      expect(await spotsOf(place.id), String(lat)).toHaveLength(kept)
+    }
+  })
+
   it('takes "private" with a page that was read, for good', async () => {
     const { row, place } = await placed({ ...PUMP_HOUSE, access_claim: 'private' })
     expect(row).toMatchObject({ outcome: 'dropped', reason: 'private' })

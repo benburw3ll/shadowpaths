@@ -176,11 +176,14 @@ async function orNull<T>(ask: () => Promise<T>): Promise<T | null> {
 const isLocated = (assessment: Assessment | undefined, region: DigRegion): boolean =>
   assessment?.checked === true && assessment.resolves && assessment.state_key !== null && region.states.includes(assessment.state_key)
 
-/** The spot a find claims, when its page was read and its kind is one of the three. */
+/** The longest walk from a parking spot that ADR 0004 lets count. A pin past it is not this place's parking. */
+const CLAIMED_SPOT_MAX_M = 1000
+
+/** The spot a find claims, when its page was read, its kind is one of the three and it is near the place. */
 function claimedSpot(find: DigFind, wasRead: WasRead) {
   const { parking } = find
   const kind = ParkingKind.safeParse(parking?.kind)
-  return parking !== null && kind.success && wasRead(parking.page) ? { ...parking, kind: kind.data, page: parking.page } : null
+  return parking !== null && kind.success && wasRead(parking.page) && distanceM(find, parking) <= CLAIMED_SPOT_MAX_M ? { ...parking, kind: kind.data, page: parking.page } : null
 }
 
 /** Checks 3 to 9 for one find, and what becomes of it. */

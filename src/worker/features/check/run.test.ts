@@ -69,6 +69,9 @@ describe('checking one place', () => {
     const facts = await rowsOf<{ fact: string; source: string; checked_at: string; evidence_note: string | null }>('SELECT DISTINCT fact, source, checked_at, evidence_note FROM checks WHERE place_id = ? AND checked_at = ?', mill, NOW)
     expect(new Set(facts.map(({ fact }) => fact))).toEqual(new Set(['location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated']))
     expect(facts.every(({ source, evidence_note }) => source !== '' && evidence_note !== null)).toBe(true)
+    // One row for each fact, and for each spot its two.
+    const counts = await rowsOf<{ fact: string; n: number }>('SELECT fact, count(*) AS n FROM checks WHERE place_id = ? AND checked_at = ? GROUP BY fact', mill, NOW)
+    expect(Object.fromEntries(counts.map(({ fact, n }) => [fact, n]))).toEqual({ location: 1, parking: 2, reach: 2, access: 1, dogs: 1, 'walk-m': 1, isolated: 1 })
     // One question to each service, and one walking check for the one spot that would count.
     expect(calls()).toMatchObject({ map: 1, foot: 1 })
   })

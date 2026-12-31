@@ -17,7 +17,7 @@ Every place in these pictures is invented.
 ## What it does
 
 - **Ask.** Set how far to drive and how long to walk, and pick the kinds of place. It answers with up to three places not walked yet and one wildcard, each with why it was chosen, its parking spot and a button that hands that spot to the phone's maps app. The last picks and the chosen place still open with no signal.
-- **Log.** One tap on a rating logs a walk. The rest of the card is optional, and it corrects the place list: a bad parking spot stops counting, and an access problem takes the place off the picks until it is checked again.
+- **Log.** One tap on a rating logs a walk. The rest of the card is optional, and it corrects the place list: a bad parking spot stops counting, and an access problem takes the place off the picks until the owner settles it.
 - **Places.** Every place shows its facts, each with its source and date. The owner can add a place, correct it, have it checked against the map, or take it off the list.
 - **Dig.** A button sends a model to look for new places for one ask. Code checks each find against map data before it is kept, and a monthly cap on the cost refuses the next one when the money is used.
 - **Taste.** One page shows what the cards have taught it, and the owner can correct each line.

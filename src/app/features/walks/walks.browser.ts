@@ -177,7 +177,7 @@ test('a card says what it did to the place, and never again can be taken back', 
   await page.getByRole('radio', { name: 'Bad' }).click()
   await expect(page.getByText('Marked bad. No pick here until there is other parking.')).toBeVisible()
   await page.getByRole('radiogroup', { name: 'Any trouble getting in?' }).getByRole('radio', { name: 'Yes' }).click()
-  await expect(page.getByText('No pick here until its access is checked again.')).toBeVisible()
+  await expect(page.getByText('No pick here until you say on its page that you may be there.')).toBeVisible()
   await page.getByRole('radio', { name: 'Crowded' }).click()
   await expect(page.getByText('It no longer counts as isolated.')).toBeVisible()
   await shot(page, 'features/walks', 'walk-card-never-again', { fullPage: true })

@@ -14,11 +14,10 @@ The owner has decided three things, and this record does not reopen them:
 - Sources are free and open.
 - Nothing runs on a schedule to hunt for places.
 
-Four facts shape the rest:
+Three facts shape the rest:
 
-- **Parks data alone repeats the old problem.** Of the suggestions the owner got before this app, about four in five were ordinary parks and trails, and only a handful were the odd, abandoned or industrial kind the owner wants more of. Parks are what public-land data is full of.
-- **A parking spot that is merely near can be useless.** One past suggestion put the car across a river from the place. Others failed at the way in.
-- **The usual drive range crosses a state line.**
+- **Parks data alone gives ordinary places.** Public-land data is mostly parks and trails, and the owner wants more of the odd, abandoned or industrial kind.
+- **A parking spot that is merely near can be useless.** It can be across a river from the place, or have no way in.
 - **A Worker gets 10 ms of CPU for a request** (ADR 0001), and a state's map data is hundreds of megabytes. Loading it can't happen inside the app.
 
 Two calls are the owner's, and this record fits either answer to each:
@@ -38,7 +37,7 @@ Each licence line links the page it was read from, on 2026-12-30.
 | --- | --- | --- | --- | --- | --- |
 | `osm` | OpenStreetMap | Open Database License 1.0 ([copyright page](https://www.openstreetmap.org/copyright)). Credit is required ([attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)). The duty to share a database made from it applies when that database is used publicly, and this list is private ([licence FAQ](https://osmfoundation.org/wiki/Licence/Licence_and_Legal_FAQ)) | Finding odd places: ruins, abandoned and disused features, old rail beds, industrial land. Also parks and paths, parking, access and dog tags, and the rivers, highways and rail lines that block a walk | In bulk: one state's extract from Geofabrik ([downloads](https://download.geofabrik.de/north-america/us.html), same licence, normally refreshed daily), read on the owner's machine. For one place: a small query to the Overpass API, whose guide asks for under about 10,000 requests and 1 GB a day ([Overpass commons](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)) | When the owner runs the pull |
 | `padus` | PAD-US 4.1, the Protected Areas Database of the United States, from the U.S. Geological Survey | Public domain, released under CC0 ([PAD-US 4](https://www.usgs.gov/data/protected-areas-database-united-states-pad-us-4)) | Where walking is legal: the boundaries of public land, who manages it and its public access field (open, restricted, closed, unknown). Its access is mostly set by the kind of land, not unit by unit, so it is never trusted alone | One state's file, downloaded on the owner's machine ([PAD-US download](https://www.usgs.gov/programs/gap-analysis-project/science/pad-us-data-download)). For one place: its public query service | When a new version is published and the owner runs the pull |
-| `wikidata` | Wikidata, with links to Wikipedia | Wikidata is CC0 ([licensing](https://www.wikidata.org/wiki/Wikidata:Licensing)). Wikipedia's text is CC BY-SA 4.0, so no article text is copied: the app stores a link | Finding notable odd places and a line on what is there. Tying one place together across sources | Queries to the Wikidata Query Service from the owner's machine, one kind of place and one state at a time. A query may run 60 seconds, five may run at once from one address ([query service manual](https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual)), and a User-Agent that names the app is required ([User-Agent policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy)) | When the owner runs the pull |
+| `wikidata` | Wikidata, with links to Wikipedia | Wikidata is CC0 ([licensing](https://www.wikidata.org/wiki/Wikidata:Licensing)). Wikipedia's text is under CC BY-SA 4.0 and the GFDL ([Wikipedia: Copyrights](https://en.wikipedia.org/wiki/Wikipedia:Copyrights)), so no article text is copied: the app stores a link | Finding notable odd places and a line on what is there. Tying one place together across sources | Queries to the Wikidata Query Service from the owner's machine, one kind of place and one state at a time. A query may run 60 seconds, five may run at once from one address ([query service manual](https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual)), and a User-Agent that names the app is required ([User-Agent policy](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy)) | When the owner runs the pull |
 | `nrhp` | The National Register of Historic Places, from the National Park Service | A public download with no restriction stated ([data downloads](https://www.nps.gov/subjects/nationalregister/data-downloads.htm)); Park Service material is generally public domain ([disclaimer](https://www.nps.gov/aboutus/disclaimer.htm)) | Finding mills, mines, bridges and other old works. A listing says nothing about whether the public may enter, and the data can be years old, so it never sets access | One download on the owner's machine, filtered to the states that are on | When the owner runs the pull |
 | `gnis` | The Geographic Names Information System, from the U.S. Geological Survey | Public domain ([copyrights and credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)) | Not used in v1. The current files no longer carry man-made features such as mines, buildings and cemeteries, and the archive that did stopped in 2021 ([GNIS downloads](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data)). The key is kept for a later look at that archive | | |
 | `<state>-<agency>`, first `mn-dnr` | A state's parks agency. The first adapter is Minnesota's Department of Natural Resources, on the [Minnesota Geospatial Commons](https://gis.data.mn.gov/) | The records point to the agency's [data licence agreement](https://www.dnr.state.mn.us/sitetools/data_software_license.html). **Its text could not be read on 2026-12-30** (the page returned only its heading). The adapter is not written until the text has been read and allows private use with the credit it asks for | State parks, state forests, wildlife areas, natural areas and state trails: their boundaries and kind, which the dogs rule is read from (decision 6). One layer also maps the parking lots of wildlife areas | Statewide layers, downloaded on the owner's machine | When the owner runs the pull |
@@ -69,7 +68,7 @@ A place that is not a park enters the list only when all three hold:
 2. **It can be named** from a source: its own name, or a Wikidata item, a Wikipedia article or a register entry tied to it. A feature with a kind and no name is skipped and counted. No name is ever made up (hard rule 7).
 3. **It is not marked private on private land.** A feature tagged `access=private` or `access=no` that is on no public land is not brought in.
 
-The list of kinds, and the tag each kind maps to, are rows of data that the loader reads. Which tags exist is "Decide: the tags in v1".
+The list of kinds, and the tag each kind maps to, are rows that the loader reads, in the table `source_kinds`: `source` TEXT not null, `kind` TEXT not null (the source's own word for the kind, such as `historic=ruins`), `tag_slug` TEXT not null. The primary key is the pair (`source`, `kind`). Which tags exist is "Decide: the tags in v1".
 
 A line, such as a rail bed or a trail, becomes a place at the point where its way in is. A line whose ways in are more than 5 km apart becomes one place for each.
 
@@ -90,10 +89,10 @@ Otherwise they stay two places. Two that are within 150 m with different names a
 
 | Fact | Who wins |
 | --- | --- |
-| Name | The owner. Else the source that first brought the place in. Other names are kept in `place_sources` |
+| Name | The owner. Else the source that first brought the place in. What each other source calls it is kept in `place_sources.name` |
 | Location | The owner. Else OpenStreetMap's shape. Else Wikidata. Else the register |
 | Summary | The owner. Else Wikidata's description. Else a line built from the kind. For a dig's find, the dig's own line. Never text copied from Wikipedia |
-| Access | The owner, then a card. Among data sets the most cautious answer wins: `private` beats `unknown`, which beats `walkable` (decision 6) |
+| Access | The owner, then a card. Among data sets, the ordered rules of decision 6 |
 | Dogs | The owner. Then a rule for that one place. Then the rule for its kind of land. Between two of the same rank, `banned` beats `allowed` |
 | Parking | Every source's spots are kept as separate rows. The owner's preferred spot is the one shown |
 | Walk size | The owner. Else the measure from mapped paths |
@@ -110,20 +109,22 @@ This is the recipe for the five points of the check in ADR 0003. The loader runs
 **Parking.** Near is not enough. A spot is usable only when a person can walk from it to the place.
 
 - **Where spots come from.** Mapped parking within 800 m of the place or its way in (`sources.parking_search_m`): `amenity=parking` is a `lot`, or a `street` spot when it is tagged as street-side or lane parking, or a `pull-off` when it is tagged as a lay-by; the wildlife-area parking lots of the state layer are `lot`. Parking tagged private, for customers or by permit is left out. A fee is allowed and is put in the spot's note.
-- **What the map can't give.** Ordinary street parking is not mapped, so a `street` spot or an unmapped `pull-off` comes only from the owner, a card, the seed or a page a dig cites.
+- **What the map can't give.** Ordinary street parking is not mapped, so a `street` spot or an unmapped `pull-off` comes only from the owner, a card or the seed. A spot that only a dig's page claims is stored with reach `unknown` and does not count until the owner confirms it (ADR 0006).
 - **Never where stopping is banned.** A spot on a motorway, a trunk road or their ramps is refused, whatever the source.
 - **Reach `adjacent`:** the spot is inside the same unit of public land as the place, or within 75 m of it, and the straight line between them crosses no river, no highway and no rail line in the map.
 - **Reach `routed`:** the map holds a way on foot from the spot to the place: along paths, tracks and roads a person may walk, never a motorway or trunk road, never a way tagged `foot=no` or private, and through no gate tagged private. It is at most 1,000 m long (`sources.parking_walk_max_m`). Any stretch at either end that is not on a mapped way is at most 150 m and crosses no river, highway or rail line. The length is stored as `walk_to_place_m`. Where the way passes a mapped gate, entrance or trailhead on the place's side, that point is stored as the way in.
 - **Reach `unknown`:** the spot is near and no such way was found. The nearest one is stored so the owner can confirm it, and it does not count.
 - With no usable spot, the place stays a candidate.
 
-**Access.**
+**Access.** The first rule that fits, in this order:
 
-- `walkable` when a land source says the land is open to the public and nothing on the map says otherwise for the place or its way in.
-- `walkable` also for a public way by designation: a path or trail the map tags for walkers (`foot=designated` or `foot=yes`), where no land source says closed. This is how a rail bed that became a trail gets in.
-- `private` when a land source says the land is closed, or when the map says private or no entry and no land source says open.
-- `unknown` when the two disagree, when the land's access is "restricted" or "unknown", or when nothing speaks. A register listing never makes a place `walkable`.
-- `view-only` when the place is not `walkable`, is not `private`, and lies within 100 m of a public road (`sources.view_only_max_m`). Data can't tell whether it can be seen from there, so this is a guess that a card or the owner corrects. `standout` is set only when the place also has a register listing or its own Wikipedia article, which keeps extras rare (hard rule 6).
+1. `private` when a land source says the land is closed, or when the map says private or no entry for the place or its way in and no land source says open.
+2. Undecided when a land source says open and the map says private or no entry for the place or its way in, since the two disagree. Undecided also when the land's access is "restricted".
+3. `walkable` when a land source says the land is open to the public.
+4. `walkable` for a public way by designation: a path or trail the map tags for walkers (`foot=designated` or `foot=yes`), where the land source is silent or says "unknown". This is how a rail bed that became a trail gets in.
+5. Undecided in every other case. A register listing never makes a place `walkable`.
+
+An undecided place is `view-only` when it lies within 100 m of a public road (`sources.view_only_max_m`), and `unknown` otherwise. Data can't tell whether the place can be seen from the road, so `view-only` is a guess that a card or the owner corrects. `standout` is set only when the place also has a register listing or its own Wikipedia article, which keeps extras rare (hard rule 6).
 
 **Dogs.** The rule comes from the kind of land, `land_kind`, unless the place has its own rule. A `dog` tag on the place in the map is such a rule: `no` is `banned`, and `yes` or `leashed` is `allowed`, with "on a lead" where it says so.
 
@@ -152,14 +153,14 @@ The state rows are the first state's, read from its agency's pages. Each state a
 - **A pull is a command on the owner's machine,** one source and one state at a time. Downloads are kept in the private folder (ADR 0002), never in the checkout.
 - It reads the download, applies decisions 3 to 6, and writes to the hosted database with the owner's own Cloudflare login. It adds a `checks` row for each fact it sets.
 - **It counts the rows it writes and stops for the day at `sources.rows_per_day`** (default 60,000, under the free plan's 100,000 with room for index rows), then carries on at the next run. A first load of a state may take a few days.
-- **Nothing schedules it.** The app shows when each source was last pulled for each state.
+- **Nothing schedules it.** The app shows when each source was last pulled for each state, from the table `source_pulls`: `id` TEXT primary key, `source` TEXT not null, `state_key` TEXT not null, `status` TEXT not null (`running`, `paused` at the day's row limit, or `done`), `resume_at` TEXT (where the next run carries on), `rows_written` INTEGER not null, `started_at` TEXT not null, `finished_at` TEXT.
 - A place that a later pull no longer finds is not deleted. It is listed for a recheck.
 - Each outside call sends a User-Agent that names the app and its version. A contact address is added only if the owner sets one, in settings, never in code.
 - One seam for each source, and a fake of each for tests. Tests read fixture files from the invented region and never call a live service.
 
 ### 8. The region switch
 
-- `sources.states` is a setting in the database: **a list of state keys,** lower-case postal codes. It is a list because the usual drive range crosses a state line. It starts empty.
+- `sources.states` is a setting in the database: **a list of state keys,** lower-case postal codes. It is a list because a drive can cross a state line. It starts empty.
 - A state that is on gets the national sources filtered to it, and its agency adapter if one has been written. A state with no adapter still works: its state land has the dogs rule `unknown` until an adapter or the owner says otherwise.
 - **Which states are on is private.** Code may name any state, as an adapter must. The fixtures use the invented state `zz` (ADR 0002).
 - If the owner answers "home range first" to "Decide: where the app has to work", the list holds the states the range touches. If "everywhere equally", it grows. Neither changes code.
@@ -181,7 +182,7 @@ The state rows are the first state's, read from its agency's pages. Each state a
 
 ## Alternatives considered
 
-**Parks and public-land data only.** It is the easy list to build and the one the owner already had: mostly ordinary parks and trails. The finders are what change that.
+**Parks and public-land data only.** It is the easy list to build, and it is mostly ordinary parks and trails. The finders are what change that.
 
 **The nearest mapped parking within a set distance.** It is one query. It is also what puts a car across a river from the place. The reach rule costs a path search for each spot.
 
@@ -191,7 +192,7 @@ The state rows are the first state's, read from its agency's pages. Each state a
 
 **A refresh on a schedule.** The owner decided that nothing hunts for places on a schedule. Map data about ruins changes slowly, and a pull by hand a few times a year is enough.
 
-**One state as the setting.** The owner's usual drive range crosses a state line. A list costs nothing more.
+**One state as the setting.** A drive can cross a state line. A list costs nothing more.
 
 **Copying from curated sites about odd places.** They have the best finds, and their terms either ban automated copying or could not be read. A dig reading one page for one place, where terms allow, keeps the app honest.
 

@@ -122,7 +122,7 @@ The button hands over the parking spot's coordinates and nothing else. Home is n
 
 | Service | Who calls it | What it sees | How that is kept small |
 | --- | --- | --- | --- |
-| Drive time | The Worker | An origin near the start point, the parking spots, and the key | The origin is rounded to `drive.origin_round_decimals` places (default 2, about a kilometre), which moves a drive time by a minute or two, well inside the flex. Home's exact point is never sent |
+| Drive time | The Worker | An origin near the start point, the parking spots, and the key. For a walking check, a parking spot and the place's point | The origin is rounded to `drive.origin_round_decimals` places (default 2, about a kilometre), which moves a drive time by a minute or two, well inside the flex. Home's exact point is never sent |
 | Tiles | The browser | The device's network address and which map tiles are drawn | No key, no account, no referrer. The map opens on the picks, not on Home |
 | Address lookup | The Worker | The typed address, once | One call for each press. A pin sends nothing |
 | Navigate | The phone's maps app | The parking spot, when the owner taps | Nothing is sent until the tap |

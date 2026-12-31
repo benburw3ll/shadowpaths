@@ -47,8 +47,8 @@ None of the six calls still open on the Project as drafts changes this record. W
    2. `pnpm check` runs the tests, which build a fresh local database from all migrations each time.
    3. The PR merges on a green gate.
    4. On the owner's machine, the deploy command notes the time (D1's Time Travel can restore the database to any minute of the last 7 days on the free plan, [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), read 2026-12-30), applies the migration to the hosted database (`--remote`), and only then deploys the Worker that needs it.
-10. **A fresh database starts healthy.** After every migration has run on an empty database there are all the tables, the settings rows that a record seeds by name (ADR 0006 seeds the cap), and nothing else. The app opens to the "set Home" screen with no errors, and a test proves it (`AGENTS.md`, "Verify a change", step 4).
-11. **Settings live in one table,** `settings`: `key` TEXT primary key, `value` TEXT holding JSON, `updated_at` TEXT. A setting with no row takes the default written in code beside its name. Keys are lower case with dots (`ask.flex_accept_min`). Nothing personal is ever a default.
+10. **A fresh database starts healthy.** After every migration has run on an empty database there are all the tables, the settings rows and tag rows that a record seeds by name (ADR 0006 seeds the cap, and ADR 0003 the tags the list starts with), and nothing else. The app opens to the "set Home" screen with no errors, and a test proves it (`AGENTS.md`, "Verify a change", step 4).
+11. **Settings live in one table,** `settings`: `key` TEXT primary key, `value` TEXT holding JSON, `updated_at` TEXT. A setting with no row takes the default written in code beside its name. The one exception is `ai.monthly_cap_usd`, which has no default in code: without its row every dig is refused (ADR 0006). Keys are lower case with dots (`ask.flex_accept_min`). Nothing personal is ever a default.
 
 ### The free plan's limits
 
@@ -93,7 +93,7 @@ When a daily limit is passed, requests fail until 00:00 UTC: the Worker's with a
 - O2 can be built from this page: a Worker, a database, the sign-in, the manifest, `pnpm dev` and `pnpm deploy`. It also adds `.dev.vars` and `.wrangler/` to what git ignores and what the guard refuses (the issue filed from ADR 0002).
 - Two apps share one set of tools, so a fix or a lesson in one carries to the other. They differ in one way on purpose: this one renders in the browser.
 - Rendering in the browser makes the first load a little slower and leaves nothing for a search engine, and neither matters behind a sign-in for one person.
-- Every request costs a Worker request and a token check. That is thousands of times under the daily limit and buys a rule with no exceptions.
+- Every request costs a Worker request and a token check. One person's use is far under the daily limit, and it buys a rule with no exceptions.
 - The 10 ms limit means no heavy work in a request, ever. Loading a source's data and checking places in bulk are commands on the owner's machine (ADR 0004).
 - Deploying needs the owner's machine. A change is live only after the owner's deploy, which fits "an outcome is done when the owner has used it".
 - The owner's device holds the last picks. Losing the phone exposes those few places to whoever unlocks it, and nothing else.

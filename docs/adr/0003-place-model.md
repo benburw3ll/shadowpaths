@@ -56,7 +56,7 @@ One row is one spot worth walking or looking at.
 | `id` | TEXT, primary key | |
 | `name` | TEXT, not null | What the place is called |
 | `summary` | TEXT | A line or two on what is there. A pick shows it |
-| `lat`, `lon` | REAL | Where the thing worth seeing is, never where the car goes. Empty exactly while `state` is `unlocated` |
+| `lat`, `lon` | REAL | Where the thing worth seeing is, never where the car goes. Empty while `state` is `unlocated`, and on a row that was retired from there; never otherwise |
 | `state` | TEXT, not null | `unlocated`, `candidate`, `checked` or `retired` (decision 9) |
 | `retired_reason` | TEXT | `never-again`, `private`, `gone` or `duplicate`. Set exactly when `state` is `retired` |
 | `merged_into_id` | TEXT | The place this one turned out to be. Set exactly when `retired_reason` is `duplicate` |
@@ -117,7 +117,7 @@ One row is one pin where the car goes. A spot belongs to one place; a lot that s
 
 ### 5. `place_sources` and `checks`
 
-`place_sources` says which sources know a place: `source` TEXT not null, `source_ref` TEXT not null, `place_id` TEXT not null, `url` TEXT, `first_seen_at` TEXT not null, `last_seen_at` TEXT not null. The primary key is the pair (`source`, `source_ref`), so one record of a source can never become two places.
+`place_sources` says which sources know a place: `source` TEXT not null, `source_ref` TEXT not null, `place_id` TEXT not null, `name` TEXT (what that source calls the place), `url` TEXT, `first_seen_at` TEXT not null, `last_seen_at` TEXT not null. The primary key is the pair (`source`, `source_ref`), so one record of a source can never become two places.
 
 `checks` is the history of every fact, and it is only ever added to:
 
@@ -254,7 +254,7 @@ The cases a test must cover, each differing from the first in one thing:
 ### 12. Isolated
 
 - `isolated_guess` is what the sources suggest: `yes`, `no` or `unknown`. ADR 0004 says what a source can tell.
-- `isolated_cards` is what the owner found. It looks at the people answer on the last three cards for the place: `no` if at least half say `crowded`, else `yes`. With no card it is empty.
+- `isolated_cards` is what the owner found. It looks at the last three cards for the place that have a people answer: `no` if at least half say `crowded`, else `yes`. With no such card it is empty, so a seed card that holds only a rating says nothing about isolated.
 - The cards win. A place's isolated answer is `isolated_cards` when it is set, and `isolated_guess` when it is not.
 - An ask with isolated on drops a place whose answer is `no`, keeps one whose answer is `yes`, and keeps one whose answer is `unknown`, ranked after the others and marked "not known".
 
@@ -279,7 +279,7 @@ Each change adds a `checks` row with the source `card`. Putting right a wrong ta
 All names are invented and sit in the region of ADR 0002.
 
 1. **Candidate.** A source brings in "Example Mill Ruins" near Sampletown: a location, the tag for ruins, `access` and `dogs` both `unknown`. `state` is `candidate`. It can't be picked.
-2. **Checked.** The check finds a pull-off on the road beside the stream, with a mapped path from it to the walls: a spot with `kind` `pull-off`, `reach` `routed` and `walk_to_place_m` 140. A nearer lot on the far bank is kept out, because no way on foot joins it to the ruins. The land is public and open, so `access` is `walkable`. The land's rule allows dogs on a lead, so `dogs` is `allowed` with the note "on a lead". The paths give `walk_m` 1800. Five `checks` rows are written and `state` becomes `checked`.
+2. **Checked.** The check finds a pull-off on the road beside the stream, with a mapped path from it to the walls: a spot with `kind` `pull-off`, `reach` `routed` and `walk_to_place_m` 140. A nearer lot on the far bank is kept out, because no way on foot joins it to the ruins. The land is public and open, so `access` is `walkable`. The land's rule allows dogs on a lead, so `dogs` is `allowed` with the note "on a lead". The paths give `walk_m` 1800. A `checks` row is written for each fact (`location`, `parking`, `reach`, `access`, `dogs` and `walk-m`) and `state` becomes `checked`.
 3. **Picked.** An ask for about 40 minutes of driving and about 2,000 m of walking finds it: 37 minutes to the pull-off, `walk_m` 1800 against a need of 1,200, `pickable` true, not walked. It is a pick, shown with its pull-off and what is there.
 4. **Walked.** The owner logs the walk with a card: loved, parking as described, people empty, no access problem, would come back. A `walks` row and a `cards` row are written, the spot's `checked_at` moves to today, and `isolated_cards` becomes `yes`.
 5. **Already been.** The next ask that fits no longer picks it. It may show beside the picks, marked "you've already been". Had the rating been never again, it would be `retired` and would show nowhere.
@@ -307,7 +307,7 @@ Two shorter ones, from the seed:
 
 **Parking as two columns on the place.** A place often has more than one way to park, a card must be able to flag one spot without losing the place, and each spot needs its own source and date.
 
-**Counting any mapped parking within a set distance.** It is the simple rule, and it is the one that put a past suggestion's parking across a river. `reach` costs one more check and removes that failure.
+**Counting any mapped parking within a set distance.** It is the simple rule, and it is the one that can put the parking across a river from the place. `reach` costs one more check and removes that failure.
 
 **The way in as a column on the place.** A place can be entered from more than one side, and which way in matters depends on where the car is. It belongs to the spot.
 

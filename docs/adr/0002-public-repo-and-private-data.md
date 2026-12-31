@@ -13,7 +13,7 @@ The owner has decided four things, and this record does not reopen them:
 - The repo is public.
 - Code may name a state and nothing finer (hard rule 4).
 - The list of places the owner already walked is a private file outside the repo, loaded once as a seed. Loading it is a development step, not a feature of the app.
-- The app has nothing to do with any chat assistant.
+- The app imports from no other app or service.
 
 What guards exist today:
 
@@ -48,7 +48,7 @@ None of the six calls still open on the Project as drafts changes this record. "
    - a deployment value: the account id, the database id, the host name, the Access team's domain, the audience tag, the owner's sign-in address;
    - a secret: a key, a token, a passphrase;
    - the list of place terms of decision 5;
-   - the name of a chat assistant, or an import built for one. The seed's loader reads one plain file format that this repo defines, and nothing in the repo says how the list was first written down.
+   - an import built for any one app or service. The seed's loader reads one plain file format that this repo defines.
 
    The same two lists hold for issues, PR text, review comments and the Project, which are as public as the code.
 
@@ -62,7 +62,7 @@ None of the six calls still open on the Project as drafts changes this record. "
 | The place list, parking spots, sources and checks | The hosted database | |
 | Walks, cards, notes and taste | The hosted database | A note is never read by a model and never logged |
 | Settings, among them which states are on | The hosted database | |
-| The last picks, for reading with no signal | The browser's store on the owner's own device | Only the last ask's picks; the next ask replaces them (ADR 0001) |
+| The last picks, for reading with no signal | The browser's store on the owner's own device | Only the last ask's picks, which the next ask replaces, and the chosen pick, which stays until another is chosen (ADR 0001) |
 | The seed file | The private folder | Its loader takes the path as an argument, has no default path, refuses a path inside a checkout, and prints counts, never a row |
 | The list of place terms | The private folder, as `place-terms.txt` | Decision 5 |
 | Exports and backups | The private folder, encrypted | Decision 7 |
@@ -128,7 +128,7 @@ None of the six calls still open on the Project as drafts changes this record. "
 
 ### What leaves the database
 
-9. **Private data leaves the database only in the calls a record names.** They are the drive-time call and the address lookup (ADR 0005) and a dig's rough region (ADR 0006). The app loads no analytics, no error-reporting service, and no script or font from another host; the map's tile host is the one other host a screen talks to (ADR 0005). The Worker's logs hold ids, counts and times, never a coordinate, an address, a place name or a note.
+9. **Private data leaves the database only in the calls a record names.** They are the calls listed in ADR 0005's decision 9 (drive times and walking checks, map tiles, the address lookup, the navigate link and the map checks of one place) and a dig's rough region (ADR 0006). The app loads no analytics, no error-reporting service, and no script or font from another host; the map's tile host is the one other host a screen talks to (ADR 0005). The Worker's logs hold ids, counts and times, never a coordinate, an address, a place name or a note.
 
 ### When something private gets in
 

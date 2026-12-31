@@ -9,5 +9,6 @@ Why Shadowpaths is built the way it is. One file per decision, numbered, never e
 | [0003](0003-place-model.md) | The place model: the tables and columns by name, a place's states and the check, parking a person can walk from, the pick rule as one predicate, and what each card answer does | Accepted |
 | [0004](0004-sources.md) | Where places come from: each source with its licence, which sources find the odd places, duplicates, which source wins per fact, the recipe from candidate to checked, and the list of states | Accepted |
 | [0005](0005-drive-time-map-and-address-lookup.md) | Drive time, the map and address lookup: one free and open service each, drive times stored for each parking spot, the flex rule, the estimate when a service is down, the navigate link and who sees what | Accepted |
+| [0006](0006-the-dig.md) | The dig: the model and its research tools, what one dig costs, the fixed shape of a find, the checks before a find is saved, the ledger and the refusal at the cap, what is sent out and what is logged | Accepted |
 
-Decisions still to write are issues in the **O1 · Decide the shape** milestone.
+A decision still to write is an issue with the `adr` label. A call that only the owner can make is a `Decide:` draft on the Project, and each record names the drafts it waits on.

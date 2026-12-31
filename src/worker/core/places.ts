@@ -266,8 +266,7 @@ export const LEAST_WALK_M = 200
 /**
  * Sets a fact and always adds a `checks` row that says who found it and when.
  *
- * The value in force changes only when the source may change it: a data set never writes over the
- * owner or a card, nor loosens what a dig read, and a card never writes over a later word of the owner's. When it may not, the
+ * The value in force changes only when the source may change it (`mayReplace`). When it may not, the
  * `checks` row is still added, so what the source said can be seen, and the place stays as it was.
  */
 export function setFact(draft: PlaceDraft, fact: Fact & Evidence): PlaceDraft {
@@ -367,7 +366,7 @@ function wayInColumns(wayIn: WayIn | null): Pick<SpotRow, 'entrance_lat' | 'entr
 }
 
 /** Whether the owner's word, typed or on a card, stands behind what is set now. */
-const isOwnWord = (source: string | null) => source !== null && sourceRank(source) > 1
+export const isOwnWord = (source: string | null) => source !== null && sourceRank(source) > 1
 
 function maySet(draft: PlaceDraft, fact: Fact & Evidence): boolean {
   if (fact.source === 'owner') return true
@@ -382,32 +381,50 @@ function maySet(draft: PlaceDraft, fact: Fact & Evidence): boolean {
   if (fact.fact === 'access' && draft.place.retired_reason === 'private') return false
   // What the cards found about isolated has a column of its own, which only cards write.
   if (fact.fact === 'isolated' && fact.source === 'card') return true
-  if (!isOwnWord(fact.source) && fact.source !== 'dig' && loosens(draft.place, fact)) return false
-  const holder = holderOf(draft, fact.fact)
-  if (!isOwnWord(holder.source)) return true
-  if (!isOwnWord(fact.source)) return false
-  // A card against the owner's own correction: the later of the two is what the owner knows now.
-  return holder.source === 'card' || holder.at === null || Date.parse(fact.checked_at) > Date.parse(holder.at)
+  return mayReplace(fact.fact, holderOf(draft, fact.fact), { value: fact.value, source: fact.source, at: fact.checked_at })
+}
+
+/** What somebody said of a fact of a place, and when. */
+export interface Word {
+  value: unknown
+  source: string | null
+  at: string | null
 }
 
 /**
- * Whether a data set's fact would undo what a dig read on a page: that dogs are banned, or that the
+ * Whether a new word may take the place of the one that holds: a data set never writes over the
+ * owner or a card, nor loosens what a dig read, and a card never writes over a later word of the
+ * owner's. The one rule for a word that comes in and for the history that is gone through again when
+ * a card is taken back (../features/walks/card-effects.ts), so that the two always agree.
+ */
+export function mayReplace(fact: CheckFact, held: Word, word: Word & { source: string; at: string }): boolean {
+  if (word.source === 'owner') return true
+  if (loosens(fact, held, word)) return false
+  if (!isOwnWord(held.source)) return true
+  if (!isOwnWord(word.source)) return false
+  // A card against the owner's own correction: the later of the two is what the owner knows now.
+  return held.source === 'card' || held.at === null || Date.parse(word.at) > Date.parse(held.at)
+}
+
+/**
+ * Whether a data set's word would undo what a dig read on a page: that dogs are banned, or that the
  * place is only to look at. No map knows of a sign or a fence, so only the owner, on the place's own
  * page or by a card, says otherwise (hard rules 5 and 6). Found private, it is private all the same.
  */
-function loosens(place: PlaceRow, fact: Fact): boolean {
-  if (fact.fact === 'access') return place.access_source === 'dig' && place.access === 'view-only' && fact.value !== 'private'
-  return fact.fact === 'dogs' && place.dogs_source === 'dig' && place.dogs === 'banned'
+function loosens(fact: CheckFact, held: Word, word: Word): boolean {
+  if (held.source !== 'dig' || word.source === 'dig' || isOwnWord(word.source)) return false
+  if (fact === 'access') return held.value === 'view-only' && word.value !== 'private'
+  return fact === 'dogs' && held.value === 'banned'
 }
 
-/** Whose word the value in force is, and since when. */
-function holderOf(draft: PlaceDraft, fact: 'location' | 'access' | 'dogs' | 'walk-m' | 'isolated'): { source: string | null; at: string | null } {
+/** The word in force. */
+function holderOf(draft: PlaceDraft, fact: 'location' | 'access' | 'dogs' | 'walk-m' | 'isolated'): Word {
   const { place } = draft
-  if (fact === 'access') return { source: place.access_source, at: place.access_checked_at }
-  if (fact === 'dogs') return { source: place.dogs_source, at: place.dogs_checked_at }
-  if (fact === 'walk-m') return { source: place.walk_m_source, at: null }
+  if (fact === 'access') return { value: place.access, source: place.access_source, at: place.access_checked_at }
+  if (fact === 'dogs') return { value: place.dogs, source: place.dogs_source, at: place.dogs_checked_at }
+  if (fact === 'walk-m') return { value: place.walk_m, source: place.walk_m_source, at: null }
   // A location and a guess have no column for their source: once the owner has set one, it is theirs.
-  return { source: draft.facts.get(fact)?.by_owner ? 'owner' : null, at: null }
+  return { value: null, source: draft.facts.get(fact)?.by_owner ? 'owner' : null, at: null }
 }
 
 // ---------------------------------------------------------------------------------------------

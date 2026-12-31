@@ -5,11 +5,11 @@
 // an answer back is not a move any source may make, so `putBack` writes those columns itself: never
 // a state, and always with a `checks` row. Only what the one answer did is taken back, and only
 // while it stands: a later word from anyone else stays.
-import { type Access, type CardParking, type CardPeople, type ParkingState, type Rating, sourceRank } from '../../../shared/contracts/core.ts'
+import { type Access, type CardParking, type CardPeople, type ParkingState, type Rating } from '../../../shared/contracts/core.ts'
 import type { PlaceChange } from '../../../shared/contracts/walks.ts'
 import { newId } from '../../../shared/ids.ts'
 import { isUsableSpot } from '../../core/pickable.ts'
-import { type CheckRow, type Evidence, type PlaceDraft, type PlaceRow, type SpotRow, confirmFact, isolatedFromCards, recheckState, retire, setFact } from '../../core/places.ts'
+import { type CheckRow, type Evidence, type PlaceDraft, type PlaceRow, type SpotRow, confirmFact, isOwnWord, isolatedFromCards, mayReplace, recheckState, retire, setFact } from '../../core/places.ts'
 
 /** One walk as the rules see it. The note is not in it: nothing reads a note. */
 export interface Visit {
@@ -60,7 +60,6 @@ export function applyCard(draft: PlaceDraft, change: { before: Visit | null; aft
 const evidenceOf = (visit: Visit, at = visit.at): Evidence => ({ source: 'card', checked_at: at, evidence_note: visit.walk_id })
 
 const time = (at: string | null) => (at === null ? 0 : Date.parse(at))
-const isOwnWord = (source: string | null) => source !== null && sourceRank(source) > 1
 const latest = (moments: readonly string[]) => moments.reduce<string | null>((last, at) => (time(at) > time(last) ? at : last), null)
 
 // ---------------------------------------------------------------------------------------------
@@ -177,7 +176,7 @@ function undoAccess(draft: PlaceDraft, visit: Visit, record: History, now: strin
   return putBack(draft, visit, now, { place: { access_checked_at: was.access_checked_at } }, { fact: 'access', value: place.access })
 }
 
-/** Who holds the access by everyone else's word, in the order they gave it (`maySet` in core/places.ts). */
+/** Who holds the access by everyone else's word, in the order they gave it. */
 function accessWithout({ checks, others }: History): AccessHeld {
   const words = [
     ...checks.filter((row) => row.fact === 'access' && row.source !== 'card').map((row) => ({ at: row.checked_at, source: row.source, value: row.value as Access })),
@@ -187,7 +186,7 @@ function accessWithout({ checks, others }: History): AccessHeld {
   return words.reduce<AccessHeld>(
     (held, word) => {
       if (word.value === null) return { ...held, access_checked_at: word.at }
-      if (isOwnWord(held.access_source) && !isOwnWord(word.source)) return held
+      if (!mayReplace('access', { value: held.access, source: held.access_source, at: held.access_checked_at }, word)) return held
       return { access: word.value, access_source: word.source, access_checked_at: word.at }
     },
     { access: 'unknown', access_source: null, access_checked_at: null },

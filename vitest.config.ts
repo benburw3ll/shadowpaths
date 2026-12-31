@@ -1,7 +1,7 @@
 // Three projects, one for each place code runs. A test sits beside the code it tests; a test that
 // cuts across features sits in tests/. Every project loads tests/setup/no-network.ts, so a call to
 // any outside host fails.
-import { cloudflareTest } from '@cloudflare/vitest-plugin'
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
@@ -16,6 +16,8 @@ export default defineConfig({
           cloudflareTest({
             wrangler: { configPath: './wrangler.jsonc' },
             miniflare: {
+              // tests/worker/migrate.ts applies these, so every test file starts with a fresh database.
+              bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') },
               // The built files of the app are not there in a test: a stand-in answers for them.
               serviceBindings: {
                 ASSETS: () => new Response('<!doctype html><title>Shadowpaths</title>', { headers: { 'content-type': 'text/html' } }),
@@ -26,7 +28,7 @@ export default defineConfig({
         test: {
           name: 'worker',
           include: ['src/worker/**/*.test.ts', 'tests/worker/**/*.test.ts'],
-          setupFiles: [noNetwork],
+          setupFiles: [noNetwork, './tests/worker/migrate.ts'],
         },
       },
       {

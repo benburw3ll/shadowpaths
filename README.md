@@ -19,6 +19,7 @@ Node 26 and pnpm 12.
 ```sh
 pnpm install
 pnpm dev      # the app and its API at http://127.0.0.1:5210, with local state in .dev-home/
+pnpm sp dev-seed --home   # fill the local database with invented places, and an invented Home
 pnpm check    # the guards, types, lint, tests and a build
 pnpm sp       # the commands for the owner's machine
 ```

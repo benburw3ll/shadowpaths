@@ -8,7 +8,7 @@
   },
   "scripts": {
     "prepare": "lefthook install",
-    "dev": "vite dev",
+    "dev": "pnpm db:migrate:local && vite dev",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/app/tsconfig.json && tsc -p src/worker/tsconfig.json && tsc -p tests/browser/tsconfig.json",
     "lint": "eslint .",
@@ -18,6 +18,8 @@
     "test:browser": "vite build && playwright test",
     "shots": "vite build && playwright test --update-snapshots=all",
     "sp": "node cli/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "node cli/index.ts db-migrate-local",
     "check:personal": "node scripts/check-personal.mjs",
     "check:fixtures": "node scripts/check-fixtures.mjs",
     "check": "pnpm check:personal && pnpm check:fixtures && pnpm typecheck && pnpm lint && pnpm test && pnpm build && playwright test"

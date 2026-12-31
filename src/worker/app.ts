@@ -20,6 +20,13 @@ export function createApp(options: { keysOf?: (team: string) => TeamKeys } = {})
   app.use('*', ownerOnly(options.keysOf))
   app.use('*', ownPagesOnly())
 
+  // Home and the walks are in these answers, so no copy of one stays behind in a browser. An error
+  // comes back through here too.
+  app.use('/api/*', async (c, next) => {
+    await next()
+    c.header('cache-control', 'no-store')
+  })
+
   const api = new Hono<AppEnv>()
   api.get('/health', (c) => c.json({ ok: true } satisfies Health))
   mountFeatures(api)

@@ -27,6 +27,19 @@ describe('the chain', () => {
     expect(ApiErrorBody.safeParse(await response.json()).success).toBe(true)
   })
 
+  it('lets no answer of the API be kept, an error neither', async () => {
+    const home = { id: 'sample-home-01', label: 'Home', lat: 30.5, lon: -39.5, address_text: null }
+    const answers = [
+      await call('/api/v1/health'),
+      await call('/api/v1/start/points'),
+      await call('/api/v1/start/home', { method: 'PUT', json: { ...home, lat: 'north' } }),
+      await call('/api/v1/no-such-thing'),
+      await call('/api/v2/health'),
+    ]
+    expect(answers.map((response) => response.status)).toEqual([200, 200, 400, 404, 404])
+    for (const response of answers) expect(response.headers.get('cache-control')).toBe('no-store')
+  })
+
   it("takes a write from the app's own pages and from no other site", async () => {
     const send = (method: string, from?: string) => call('/api/v1/no-such-thing', { method, headers: from === undefined ? {} : { 'Sec-Fetch-Site': from } })
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {

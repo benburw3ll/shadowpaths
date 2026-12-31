@@ -1,7 +1,7 @@
 // The service worker: it keeps the app's own files on the device, so the app opens with no signal.
 // The build writes it to `/sw.js` and puts the list of files in place of `__SW_FILES__`
 // (vite.config.ts). It is not used by `pnpm dev`.
-import { mayKeep, networkFirst, planFor } from './strategy.ts'
+import { networkFirst, PAGE, planFor, whyNotKept } from './strategy.ts'
 
 declare const __SW_FILES__: string[]
 declare const __SW_VERSION__: string
@@ -23,7 +23,6 @@ const worker = self as unknown as WorkerScope
 
 const PREFIX = 'shadowpaths-files-'
 const NAME = PREFIX + __SW_VERSION__
-const PAGE = '/'
 const files = new Set(__SW_FILES__)
 
 async function keepFiles(): Promise<void> {
@@ -32,7 +31,8 @@ async function keepFiles(): Promise<void> {
     __SW_FILES__.map(async (path) => {
       const response = await fetch(new Request(path, { cache: 'reload' }))
       // One file missing means the set is not whole: this version is not used, and the last one stays.
-      if (!mayKeep(response)) throw new Error('A file of the app did not load.')
+      const why = await whyNotKept(path, response, files)
+      if (why) throw new Error(why)
       await cache.put(path, response)
     }),
   )

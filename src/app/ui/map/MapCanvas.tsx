@@ -1,6 +1,6 @@
 // The map itself, on MapLibre GL JS (docs/adr/0005, decision 5). Loaded on demand by MapView, since
 // the library is larger than the rest of the app: import `MapView`, never this.
-import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl'
+import { type GeoJSONSource, type LngLat, Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -131,12 +131,14 @@ export function MapCanvas({ label, pins, onDrop, size, drawOn, onReady, onSettle
     if (map) fit(map)
   }, [map, which])
 
-  const drop = useEffectEvent((on: MapLibreMap, at: { lng: number; lat: number }) => {
+  const drop = useEffectEvent((on: MapLibreMap, at: LngLat) => {
     const zoom = on.getZoom()
     const close = zoom >= CLOSE_ZOOM
-    if (!close) on.easeTo({ center: [at.lng, at.lat], zoom: Math.min(zoom + NEARER_BY, CLOSE_ZOOM + 1) })
+    if (!close) on.easeTo({ center: at, zoom: Math.min(zoom + NEARER_BY, CLOSE_ZOOM + 1) })
+    // The map goes on past the date line, where its longitudes run over 180.
+    const { lat, lng } = at.wrap()
     const digits = 6
-    onDrop?.({ lat: Number(at.lat.toFixed(digits)), lon: Number(at.lng.toFixed(digits)) }, close)
+    onDrop?.({ lat: Number(lat.toFixed(digits)), lon: Number(lng.toFixed(digits)) }, close)
   })
   useEffect(() => {
     if (!map || !dropping) return

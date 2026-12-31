@@ -6,13 +6,16 @@ import { z } from 'zod'
 import { AiMode } from '../contracts/core.ts'
 import { defineSettings, setting, settingWithoutDefault } from './define.ts'
 
-/** What one model costs, in dollars for a million tokens, and a search in dollars for a thousand. */
+/**
+ * What one model costs, in dollars for a million tokens, and a search in dollars for a thousand. A
+ * price of nothing is refused: it would settle every request at nothing, and the cap would never fill.
+ */
 export const ModelPrice = z.object({
-  input_per_mtok_usd: z.number().min(0),
-  output_per_mtok_usd: z.number().min(0),
+  input_per_mtok_usd: z.number().positive(),
+  output_per_mtok_usd: z.number().positive(),
   cache_read_per_mtok_usd: z.number().min(0).optional(),
   cache_write_per_mtok_usd: z.number().min(0).optional(),
-  web_search_per_1000_usd: z.number().min(0),
+  web_search_per_1000_usd: z.number().positive(),
 })
 export type ModelPrice = z.infer<typeof ModelPrice>
 
@@ -37,7 +40,8 @@ export const aiSettings = defineSettings('ai', {
   'ai.dig_effort': setting(z.enum(['low', 'medium', 'high']), 'medium', 'The effort the request asks for.'),
   'ai.dig_max_searches': setting(z.number().int().min(0).max(20), 6, 'The ceiling on web searches in one dig.'),
   'ai.dig_max_fetches': setting(z.number().int().min(0).max(20), 6, 'The ceiling on pages fetched in one dig.'),
-  'ai.dig_max_finds': setting(z.number().int().min(1).max(20), 8, 'The most finds one dig may return.'),
+  // Past 10 a dig could make more than the 50 outside calls the free plan gives it.
+  'ai.dig_max_finds': setting(z.number().int().min(1).max(10), 8, 'The most finds one dig may return.'),
   'ai.dig_max_continues': setting(z.number().int().min(0).max(5), 2, 'How many times a paused turn is continued.'),
   'ai.dig_timeout_min': setting(z.number().int().min(1).max(120), 15, 'A dig not finished in this many minutes is marked failed.'),
   'ai.dig_region_grid_deg': setting(z.number().min(0.1).max(2), 0.5, "The rough region's edges are pushed outward to the next multiple of this many degrees."),
@@ -48,12 +52,14 @@ export const aiSettings = defineSettings('ai', {
     ['atlasobscura.com', 'roadsideamerica.com', 'alltrails.com', 'geocaching.com', 'waymarking.com', 'traillink.com', 'abandonedrails.com', 'onlyinyourstate.com'],
     'Sites a dig may not read.',
   ),
+  // From https://platform.claude.com/docs/en/about-claude/pricing. Nothing here asks for a cache, so
+  // none should be written; if one is, the dearer of its two prices ($5 and $8) counts.
   'ai.prices': setting(
     AiPrices,
     {
-      read_on: '2026-12-30',
+      read_on: '2026-12-31',
       models: {
-        'claude-opus-5-6': { input_per_mtok_usd: 4, output_per_mtok_usd: 20, cache_read_per_mtok_usd: 0.2, web_search_per_1000_usd: 10 },
+        'claude-opus-5-6': { input_per_mtok_usd: 4, output_per_mtok_usd: 20, cache_read_per_mtok_usd: 0.2, cache_write_per_mtok_usd: 8, web_search_per_1000_usd: 10 },
       },
     },
     'What each model costs, and the day the price list was read.',

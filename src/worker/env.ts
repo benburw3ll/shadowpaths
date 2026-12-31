@@ -24,7 +24,7 @@ export interface Env {
   MODEL_API_KEY?: string
   /**
    * Local development only (`.dev.vars`): a comma-separated list of outside services to call for
-   * real in place of their fakes, from `map`, `address` and `drive`.
+   * real in place of their fakes, from `map`, `address`, `drive` and `model`.
    */
   REAL_SERVICES?: string
 }

@@ -59,7 +59,8 @@ export function Pin({ map, pin, open, onPress }: { map: MapLibreMap; pin: MapPin
         aria-label={pin.note ? `${pin.label}, ${pin.note}` : pin.label}
         aria-expanded={open}
         onClick={(event) => {
-          event.stopPropagation()
+          // A tap goes on to the map, which may be taking a pin. A key press has no point to give it.
+          if (event.detail === 0) event.stopPropagation()
           onPress()
         }}
         className="press flex min-h-12 min-w-12 flex-col items-center justify-end"

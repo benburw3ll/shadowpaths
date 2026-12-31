@@ -48,6 +48,41 @@ Run every command in the main checkout, on `main`, on the owner's own machine. `
 
 8. **The phone.** Open the address in the phone's browser, sign in, and add the app to the home screen (iPhone: Share, **Add to Home Screen**; Android: the menu, **Install app**). It must open full screen under its own name and icon. That proves the manifest loads behind the sign-in, which no test here can.
 
+## After the first deploy
+
+The app is live and holds no places. These fill it, in this order. None of them is needed for the app to open, so each can wait for its day.
+
+1. **The drive-time key,** before any place is loaded, so that no drive has to be worked out twice. Make a free account at the drive-time service, then place its key. [What the service allows and asks for](notes/drive-time-service.md) has the sign-up page and the quotas.
+
+   ```sh
+   node cli/index.ts secret ORS_API_KEY
+   ```
+
+   Without it every drive time is an estimate and is marked as one. If places were loaded first, open **Settings**, **Drive times** and select **Try the estimates again**.
+
+2. **The places already known.** Write the seed file by [its format](seed-format.md) and keep it in the private folder. Look first, then load it, then add its names to the list the hooks refuse.
+
+   ```sh
+   node cli/index.ts seed-load "<file>" --remote --dry-run
+   node cli/index.ts seed-load "<file>" --remote
+   node cli/index.ts seed-terms "<file>"
+   ```
+
+   Then open **Places**, **Places you already knew**, and tick the ones that were walked.
+
+3. **The states.** Turn on each state to look in under **Settings**, **States**. Then load it, one source at a time; `<state>` is its two letters. The first pull downloads the state's map, a few hundred MB, and the others use the same file.
+
+   ```sh
+   node cli/index.ts sources-pull padus <state> --remote
+   node cli/index.ts sources-pull osm <state> --remote
+   node cli/index.ts sources-pull wikidata <state> --remote
+   node cli/index.ts sources-pull nrhp <state> --remote
+   ```
+
+   A pull that says it stopped for the day is run again, with the same words, after midnight UTC. Drive times for the new places are worked out while the **Ask** tab is open, or under **Settings**, **Drive times**.
+
+4. **The dig,** last, because it costs money and its finds are matched against the list. [Turning the dig on](dig-setup.md) has the steps.
+
 ## Every time
 
 ```sh

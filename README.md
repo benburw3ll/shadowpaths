@@ -6,11 +6,23 @@ Tell it how far you want to drive and what kind of place you are in the mood for
 
 ## Where it stands
 
-The skeleton runs: one Cloudflare Worker serves a React app and its API, and each feature has its place. The features themselves come next. The plan is written in the open:
+The first pass is built. It runs on a developer's machine with invented places, and it is not live yet: no real place is loaded, no drive time has come from the routing service, and no research run has reached a model.
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the shape and the Roadmap.
-- [docs/adr/](docs/adr/) holds the decisions as they are made.
-- [AGENTS.md](AGENTS.md) has the words the project uses and the rules every change follows.
+| An ask | The place chosen, with no signal | The card after a walk | What a dig brought back |
+| --- | --- | --- | --- |
+| <img src="src/app/features/ask/__screenshots__/ask-375.png" width="200" alt="The ask screen: two dials for the drive and the walk, and the kinds of place"> | <img src="src/app/features/ask/__screenshots__/chosen-no-signal-375.png" width="200" alt="The chosen place and its parking spot, read with no signal"> | <img src="src/app/features/walks/__screenshots__/walk-card-375.png" width="200" alt="The card filled in after a walk"> | <img src="src/app/features/digs/__screenshots__/dig-result-375.png" width="200" alt="The finds of a dig that passed the checks"> |
+
+Every place in these pictures is invented.
+
+## What it does
+
+- **Ask.** Set how far to drive and how long to walk, and pick the kinds of place. It answers with up to three places not walked yet and one wildcard, each with why it was chosen, its parking spot and a button that hands that spot to the phone's maps app. The last picks and the chosen place still open with no signal.
+- **Log.** One tap on a rating logs a walk. The rest of the card is optional, and it corrects the place list: a bad parking spot stops counting, and an access problem takes the place off the picks until the owner settles it.
+- **Places.** Every place shows its facts, each with its source and date. The owner can add a place, correct it, have it checked against the map, or take it off the list.
+- **Dig.** A button sends a model to look for new places for one ask. Code checks each find against map data before it is kept, and a monthly cap on the cost refuses the next one when the money is used.
+- **Taste.** One page shows what the cards have taught it, and the owner can correct each line.
+
+The place list is filled by commands on the owner's machine: a private file of places already known, and open data for one state at a time.
 
 ## Run it
 
@@ -18,15 +30,22 @@ Node 26 and pnpm 12.
 
 ```sh
 pnpm install
-pnpm dev      # the app and its API at http://127.0.0.1:5210, with local state in .dev-home/
 pnpm sp dev-seed --home   # fill the local database with invented places, and an invented Home
-pnpm check    # the guards, types, lint, tests and a build
-pnpm sp       # the commands for the owner's machine
+pnpm dev                  # the app and its API at http://127.0.0.1:5210, with local state in .dev-home/
+pnpm check                # the guards, types, lint, tests, a build and the browser tests
+pnpm sp                   # the commands for the owner's machine
 ```
 
-Tests never reach the network: every outside service sits behind a seam with a fake.
+Before the first `pnpm check`, run `pnpm exec playwright install chromium` for the browser tests.
 
-[docs/deploy.md](docs/deploy.md) has the steps that put it live on Cloudflare's free plan, and the way back.
+Tests never reach the network: every outside service sits behind a seam with a fake, and `pnpm dev` uses the fakes too.
+
+## The docs
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the shape and the Roadmap.
+- [docs/adr/](docs/adr/) holds the decisions and the reasons for them.
+- [docs/deploy.md](docs/deploy.md) has the steps that put it live on Cloudflare's free plan, what to do after that, and the way back.
+- [AGENTS.md](AGENTS.md) has the words the project uses and the rules every change follows.
 
 ## What it will not do
 

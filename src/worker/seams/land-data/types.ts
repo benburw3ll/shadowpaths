@@ -26,4 +26,9 @@ export interface LandDataSeam {
    * public", never "open". It throws when the service does not answer.
    */
   unitsAt(point: LatLon): Promise<LandUnit[]>
+  /**
+   * The units with a piece of land that holds the whole straight line between two points, one query
+   * for each call. It throws when the service does not answer.
+   */
+  unitsAlong(from: LatLon, to: LatLon): Promise<LandUnit[]>
 }

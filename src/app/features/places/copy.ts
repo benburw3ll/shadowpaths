@@ -1,3 +1,214 @@
 // Places: every word its screens show. There is one language, and the words more than one
 // feature shows (badges, states) are in src/app/ui/copy.ts.
-export const copy = {} as const
+import type { Lack, LandKind, PlaceState, RetiredReason } from '../../../shared/contracts/core.ts'
+
+const count = (n: number) => n.toLocaleString('en-US')
+
+export const copy = {
+  title: 'Places',
+
+  // The list
+  search: 'Search places by name',
+  searchHint: 'Search by name',
+  states: { checked: 'Checked', candidate: 'Candidate', unlocated: 'No location', retired: 'Retired' } satisfies Record<PlaceState, string>,
+  show: 'Show',
+  walked: 'Walked',
+  doubles: 'Possible duplicates',
+  kinds: 'Kinds',
+  counts: (places: number, checked: number, walked: number) => `${count(places)} ${places === 1 ? 'place' : 'places'} · ${count(checked)} checked · ${count(walked)} walked`,
+  more: 'Show more',
+  known: 'Places you already knew',
+  knownAbout: 'Tick the ones you have walked',
+  noneTitle: 'No places yet',
+  noneBody: 'Turn on a state in Settings, and its places come in with the next pull.',
+  noneAction: 'Choose states',
+  noMatchTitle: 'Nothing like that',
+  noMatchBody: 'No place fits all of that.',
+  clear: 'Clear the filters',
+
+  // The kinds and sources to filter by
+  kindsTitle: 'Which kinds?',
+  kind: 'Kind of place',
+  source: 'Where it came from',
+  showThem: 'Show them',
+
+  // One place
+  log: 'Log a walk here',
+  walkSize: (length: string) => `${length} of path`,
+  standout: 'Rare standout',
+  mapOf: (name: string) => `Map of ${name} and its parking`,
+  wayIn: 'Way in',
+  checked: (day: string) => `checked ${day}`,
+
+  // Why it is not a pick
+  lacksTitle: 'What it lacks',
+  lacksLead: 'It is never a pick until these are known.',
+  lacks: {
+    location: { title: 'Where it is', about: 'Nobody has put it on the map.' },
+    parking: { title: 'Parking that counts', about: 'You can walk in from it.' },
+    access: { title: 'If you may be there', about: 'No source says yet.' },
+    dogs: { title: 'If dogs are allowed', about: 'Not looked up yet.' },
+    'walk-m': { title: 'How much path it has', about: 'Not measured yet.' },
+  } satisfies Record<Lack, { title: string; about: string }>,
+  pinFirst: 'Put it on the map first.',
+  viewOnly: 'Look from the road. You may not walk here, so it is never a pick.',
+  noDogs: 'Dogs are not allowed, so it is never a pick.',
+  retired: {
+    'never-again': 'Retired: you said never again.',
+    private: 'Retired: it is private, posted or fenced. It stays out for good.',
+    gone: 'Retired: it is not there any more.',
+    duplicate: 'Retired: it is the same place as another.',
+  } satisfies Record<RetiredReason, string>,
+  goTo: (name: string) => `Go to ${name}`,
+
+  // Parking
+  parking: 'Parking',
+  noParking: 'No parking spot is known.',
+  spotCounts: 'Counts',
+  spotShown: 'The one a pick shows',
+  spotUnsure: 'Does not count: nobody knows if you can walk from it',
+  spotFlagged: 'Does not count: you said the parking was bad',
+  spotGone: 'Does not count: it is gone',
+  walkIn: (length: string) => `${length} walk in`,
+  nextTo: 'Right at the place',
+  wayInAt: (note: string | null) => (note ? `Way in: ${note}` : 'The way in is on the map'),
+  point: 'Coordinates',
+
+  // The facts
+  facts: 'What is known',
+  location: 'Location',
+  walking: 'Walking',
+  land: 'Kind of land',
+  isolatedAnswers: { yes: 'Likely quiet', no: 'Often busy', unknown: 'Not known' },
+  landKinds: {
+    'state-park': 'State park',
+    'state-forest': 'State forest',
+    'state-wildlife-area': 'State wildlife area',
+    'state-natural-area': 'State natural area',
+    'state-trail': 'State trail',
+    'national-forest': 'National forest',
+    'army-corps': 'Army Corps land',
+    'national-park': 'National park',
+    'national-wildlife-refuge': 'National wildlife refuge',
+    'county-park': 'County park',
+    'city-park': 'City park',
+    'regional-park': 'Regional park',
+    'public-way': 'Public way',
+    other: 'Other land',
+  } satisfies Record<LandKind, string>,
+
+  // Sources and walks
+  sources: 'Sources',
+  seen: (day: string) => `Last seen ${day}`,
+  callsIt: (name: string) => `Calls it ${name}`,
+  walks: 'Your walks',
+  noDay: 'Before the app',
+  ratings: { loved: 'Loved', fine: 'Fine', 'never-again': 'Never again' },
+
+  // Adding one
+  add: 'Add',
+  addTitle: 'Add a place',
+  addIt: 'Add it',
+  addWithout: 'Add it with no pin',
+  addPin: 'The place',
+  added: 'Added. It still needs what is listed here.',
+  name: 'Name',
+  namePlaceholder: 'What you call it',
+
+  // Changing one
+  save: 'Save',
+  saved: 'Saved',
+  ok: 'OK',
+  change: (what: string) => `Change ${what}`,
+  words: 'the name and kinds',
+  wordsTitle: 'What is it?',
+  summary: 'What is there',
+  summaryHint: 'One line, shown under the name.',
+  standoutAbout: 'Worth showing even if it is only seen from the road.',
+  accessTitle: 'May you be there?',
+  howKnown: 'How do you know?',
+  accessLines: ['I have walked there.', 'A sign says so.', 'Its website says so.'],
+  privateLines: ['It is posted.', 'It is fenced off.', 'The owner said no.'],
+  privateMeans: 'A private place comes off the list for good. No pull and no walk card brings it back.',
+  dogsTitle: 'Are dogs allowed?',
+  dogsNote: 'The rule, if there is one',
+  dogsLines: ['on a lead', 'off the lead is fine', 'not on the beach'],
+  walkTitle: 'How much path is there?',
+  walkCaption: 'Beside a road, count the walk there and back.',
+  locationTitle: 'Where is it?',
+  locationMap: 'Map to put the place on',
+  locationSave: 'It is here',
+
+  // Changing its parking
+  addSpot: 'Add a parking spot',
+  spotTitle: 'Where do you park?',
+  spotAsk: 'Tap the map where the car goes.',
+  spotPin: 'Parking',
+  spotMap: 'Map to put the parking spot on',
+  spotKind: 'What kind?',
+  spotNote: 'Anything to know',
+  spotNoteHint: 'Gravel, room for two cars',
+  spotSave: 'Add it',
+  spotWorks: 'I parked here, it works',
+  spotPrefer: 'Use this one',
+  spotNotThere: 'It is gone',
+  setWayIn: 'Set the way in',
+  changeWayIn: 'Change the way in',
+  wayInTitle: 'Where does the walk start?',
+  wayInAsk: 'Tap the gate, or the gap you go through.',
+  wayInMap: 'Map to put the way in on',
+  wayInNote: 'What to look for',
+  wayInNoteHint: 'The gap in the wall',
+  wayInClear: 'There is no such point',
+
+  // Checking it
+  check: 'Check it now',
+  checkNothing: 'It could not be checked',
+  checkNothingAbout: 'The map or the land data could not be read just now. Nothing was changed.',
+  checkLacks: 'Still lacking',
+  checkDone: 'It is checked',
+  checkDoneAbout: 'Nothing is lacking.',
+  checkRetired: 'It came off the list',
+
+  // Taking it off the list
+  offList: 'Something wrong with it?',
+  retire: 'Take it off the list',
+  retireAbout: 'It is gone, or it is private',
+  retireForGood: 'Take it off for good',
+  retireTitle: 'Take it off the list?',
+  retireWhy: 'Why?',
+  retireGone: 'It is gone',
+  retireGoneAbout: 'Torn down, or never there',
+  retirePrivate: 'It is private',
+  retirePrivateAbout: 'Posted, or fenced off',
+  retireNote: 'What you found, if you like',
+  retiredDone: 'It is off the list',
+  bringBack: 'Bring it back',
+  broughtBack: 'It is back on the list',
+
+  // Two that are one
+  closeBy: 'Close by',
+  away: (length: string) => `${length} away`,
+  maybeSame: (name: string, length: string) => `${name} is ${length} away. They may be one place.`,
+  look: 'Look at it',
+  isSame: 'Same place',
+  same: 'It is the same as another',
+  sameAbout: 'Move its walks and sources there',
+  mergeTitle: 'Which place is it?',
+  mergeInto: (name: string) => `The same as ${name}?`,
+  mergeMeans: (from: string, into: string) => `The walks and sources of ${from} move to ${into}, and ${from} comes off the list. It can't be taken apart again.`,
+  merge: 'Yes, make them one',
+  mergeOther: 'Choose another',
+  merged: (name: string) => `Now one place: ${name}`,
+
+  // Finding a place by its name
+  find: 'Find a place',
+  findHint: 'Type part of its name',
+  findNone: 'No place has that in its name.',
+  findMore: 'There are more. Type a little more of the name.',
+
+  // Dropping a pin
+  tapMap: 'Tap the map where it is.',
+  tapNearer: 'Nearer. Tap the spot again.',
+  gotIt: 'Got it. Tap again to move the pin.',
+} as const

@@ -1,8 +1,14 @@
 // Settings under `sources.`. Owned by the check-and-pulls lane after wave 1.
-// `docs/adr/0004-sources.md`, decisions 6, 7 and 8.
+// `docs/adr/0004-sources.md`, decisions 6, 7 and 8, and `docs/adr/0009-corrections-from-the-official-pages.md`.
 import { z } from 'zod'
 import { StateKey } from '../contracts/core.ts'
 import { defineSettings, setting } from './define.ts'
+
+/** A service's address: https, and nothing after the path that could carry a key. */
+const ServiceUrl = z
+  .url({ protocol: /^https$/ })
+  .max(300)
+  .refine((url) => !/[?#]/.test(url) && !url.endsWith('/'), 'an address with no question mark, no # and no slash at the end')
 
 export const sourcesSettings = defineSettings('sources', {
   // Which states are on is private: it starts empty and the owner fills it in Settings.
@@ -13,4 +19,7 @@ export const sourcesSettings = defineSettings('sources', {
   'sources.rows_per_day': setting(z.number().int().min(100).max(95000), 60000, 'A pull stops for the day after writing this many rows.'),
   // A contact address goes in the User-Agent only if the owner sets one here, never in code.
   'sources.contact': setting(z.string().max(200), '', 'A contact address for the User-Agent of outside calls. Empty sends none.'),
+  // Volunteers run the map's query service, and its public instances come and go.
+  'sources.map_url': setting(ServiceUrl, 'https://overpass.private.coffee/api/interpreter', "The open map's query service, for the check of one place."),
+  'sources.land_url': setting(ServiceUrl, 'https://services.arcgis.com/v01gqwM5QqNysAAi/arcgis/rest/services/Manager_Name_PADUS/FeatureServer/0', "The protected-areas service, for the public land at a point and for a state's pull."),
 })

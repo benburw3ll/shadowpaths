@@ -13,6 +13,11 @@ describe('the device store', () => {
     expect(Date.parse(kept!.savedAt)).not.toBeNaN()
   })
 
+  it('puts a copy right without making it look newer', async () => {
+    await keepOnDevice('last-picks', Picks, { names: [] }, '2026-12-01T12:00:00.000Z')
+    expect(await readFromDevice('last-picks', Picks)).toEqual({ value: { names: [] }, savedAt: '2026-12-01T12:00:00.000Z' })
+  })
+
   it('puts a new ask in the place of the last one, and leaves the chosen pick alone', async () => {
     await keepOnDevice('chosen-pick', Picks, { names: ['Exampleton Trestle'] })
     await keepOnDevice('last-picks', Picks, { names: ['Testbury Quarry Pond'] })

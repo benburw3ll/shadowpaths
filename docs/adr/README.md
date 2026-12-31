@@ -10,5 +10,8 @@ Why Shadowpaths is built the way it is. One file per decision, numbered, never e
 | [0004](0004-sources.md) | Where places come from: each source with its licence, which sources find the odd places, duplicates, which source wins per fact, the recipe from candidate to checked, and the list of states | Accepted |
 | [0005](0005-drive-time-map-and-address-lookup.md) | Drive time, the map and address lookup: one free and open service each, drive times stored for each parking spot, the flex rule, the estimate when a service is down, the navigate link and who sees what | Accepted |
 | [0006](0006-the-dig.md) | The dig: the model and its research tools, what one dig costs, the fixed shape of a find, the checks before a find is saved, the ledger and the refusal at the cap, what is sent out and what is logged | Accepted |
+| [0007](0007-asks-picks-and-presets.md) | An ask is dials and chips, and answers with three picks and a wildcard | Proposed |
+| [0008](0008-taste.md) | Taste is arithmetic over the cards, worked out each time it is read | Proposed |
+| [0009](0009-corrections-from-the-official-pages.md) | Corrections from the official pages: what ADRs 0004, 0005 and 0006 got wrong about the services they use | Proposed |
 
 A decision still to write is an issue with the `adr` label. A call that only the owner can make is a `Decide:` draft on the Project, and each record names the drafts it waits on.

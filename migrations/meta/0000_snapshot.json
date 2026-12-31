@@ -1,0 +1,2181 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "e0f4e199-579c-48cd-bc1f-9b1cc1a16e0d",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "ask_picks": {
+      "name": "ask_picks",
+      "columns": {
+        "ask_id": {
+          "name": "ask_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parking_spot_id": {
+          "name": "parking_spot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drive_min": {
+          "name": "drive_min",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason_json": {
+          "name": "reason_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "chosen_at": {
+          "name": "chosen_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ask_picks_place_idx": {
+          "name": "ask_picks_place_idx",
+          "columns": [
+            "place_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "ask_picks_ask_id_asks_id_fk": {
+          "name": "ask_picks_ask_id_asks_id_fk",
+          "tableFrom": "ask_picks",
+          "tableTo": "asks",
+          "columnsFrom": [
+            "ask_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ask_picks_place_id_places_id_fk": {
+          "name": "ask_picks_place_id_places_id_fk",
+          "tableFrom": "ask_picks",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ask_picks_parking_spot_id_parking_spots_id_fk": {
+          "name": "ask_picks_parking_spot_id_parking_spots_id_fk",
+          "tableFrom": "ask_picks",
+          "tableTo": "parking_spots",
+          "columnsFrom": [
+            "parking_spot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "ask_picks_ask_id_place_id_pk": {
+          "columns": [
+            "ask_id",
+            "place_id"
+          ],
+          "name": "ask_picks_ask_id_place_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ask_picks_role_check": {
+          "name": "ask_picks_role_check",
+          "value": "\"ask_picks\".\"role\" IN ('pick', 'wildcard', 'already-been', 'extra')"
+        }
+      }
+    },
+    "ask_presets": {
+      "name": "ask_presets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ask_json": {
+          "name": "ask_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort": {
+          "name": "sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "asks": {
+      "name": "asks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_point_id": {
+          "name": "start_point_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ask_json": {
+          "name": "ask_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "asks_created_idx": {
+          "name": "asks_created_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "asks_start_point_id_start_points_id_fk": {
+          "name": "asks_start_point_id_start_points_id_fk",
+          "tableFrom": "asks",
+          "tableTo": "start_points",
+          "columnsFrom": [
+            "start_point_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "taste_corrections": {
+      "name": "taste_corrections",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "taste_corrections_verdict_check": {
+          "name": "taste_corrections_verdict_check",
+          "value": "\"taste_corrections\".\"verdict\" IN ('more', 'less', 'neutral')"
+        }
+      }
+    },
+    "ai_ledger": {
+      "name": "ai_ledger",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dig_id": {
+          "name": "dig_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cache_read_tokens": {
+          "name": "cache_read_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cache_write_tokens": {
+          "name": "cache_write_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "web_searches": {
+          "name": "web_searches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cost_micro_usd": {
+          "name": "cost_micro_usd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "called_at": {
+          "name": "called_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ai_ledger_month_idx": {
+          "name": "ai_ledger_month_idx",
+          "columns": [
+            "month"
+          ],
+          "isUnique": false
+        },
+        "ai_ledger_dig_idx": {
+          "name": "ai_ledger_dig_idx",
+          "columns": [
+            "dig_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "ai_ledger_dig_id_digs_id_fk": {
+          "name": "ai_ledger_dig_id_digs_id_fk",
+          "tableFrom": "ai_ledger",
+          "tableTo": "digs",
+          "columnsFrom": [
+            "dig_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ai_ledger_mode_check": {
+          "name": "ai_ledger_mode_check",
+          "value": "\"ai_ledger\".\"mode\" IN ('direct', 'batch')"
+        },
+        "ai_ledger_state_check": {
+          "name": "ai_ledger_state_check",
+          "value": "\"ai_ledger\".\"state\" IN ('pending', 'settled')"
+        },
+        "ai_ledger_month_check": {
+          "name": "ai_ledger_month_check",
+          "value": "\"ai_ledger\".\"month\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'"
+        },
+        "ai_ledger_cost_check": {
+          "name": "ai_ledger_cost_check",
+          "value": "\"ai_ledger\".\"cost_micro_usd\" >= 0"
+        }
+      }
+    },
+    "dig_finds": {
+      "name": "dig_finds",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dig_id": {
+          "name": "dig_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "what_is_there": {
+          "name": "what_is_there",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lat": {
+          "name": "lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lon": {
+          "name": "lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claims_json": {
+          "name": "claims_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pages_json": {
+          "name": "pages_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dig_finds_dig_idx": {
+          "name": "dig_finds_dig_idx",
+          "columns": [
+            "dig_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dig_finds_dig_id_digs_id_fk": {
+          "name": "dig_finds_dig_id_digs_id_fk",
+          "tableFrom": "dig_finds",
+          "tableTo": "digs",
+          "columnsFrom": [
+            "dig_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dig_finds_place_id_places_id_fk": {
+          "name": "dig_finds_place_id_places_id_fk",
+          "tableFrom": "dig_finds",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dig_finds_outcome_check": {
+          "name": "dig_finds_outcome_check",
+          "value": "\"dig_finds\".\"outcome\" IN ('checked', 'candidate', 'known', 'dropped')"
+        }
+      }
+    },
+    "digs": {
+      "name": "digs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ask_id": {
+          "name": "ask_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ask_json": {
+          "name": "ask_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "region_json": {
+          "name": "region_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fail_reason": {
+          "name": "fail_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "searches": {
+          "name": "searches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fetches": {
+          "name": "fetches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cost_micro_usd": {
+          "name": "cost_micro_usd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "digs_status_idx": {
+          "name": "digs_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "digs_created_idx": {
+          "name": "digs_created_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "digs_ask_id_asks_id_fk": {
+          "name": "digs_ask_id_asks_id_fk",
+          "tableFrom": "digs",
+          "tableTo": "asks",
+          "columnsFrom": [
+            "ask_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "digs_status_check": {
+          "name": "digs_status_check",
+          "value": "\"digs\".\"status\" IN ('queued', 'running', 'checking', 'done', 'failed', 'refused')"
+        },
+        "digs_mode_check": {
+          "name": "digs_mode_check",
+          "value": "\"digs\".\"mode\" IN ('direct', 'batch')"
+        }
+      }
+    },
+    "drive_times": {
+      "name": "drive_times",
+      "columns": {
+        "start_point_id": {
+          "name": "start_point_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parking_spot_id": {
+          "name": "parking_spot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drive_min": {
+          "name": "drive_min",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drive_m": {
+          "name": "drive_m",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "drive_times_band_idx": {
+          "name": "drive_times_band_idx",
+          "columns": [
+            "start_point_id",
+            "drive_min"
+          ],
+          "isUnique": false
+        },
+        "drive_times_spot_idx": {
+          "name": "drive_times_spot_idx",
+          "columns": [
+            "parking_spot_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "drive_times_start_point_id_start_points_id_fk": {
+          "name": "drive_times_start_point_id_start_points_id_fk",
+          "tableFrom": "drive_times",
+          "tableTo": "start_points",
+          "columnsFrom": [
+            "start_point_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "drive_times_parking_spot_id_parking_spots_id_fk": {
+          "name": "drive_times_parking_spot_id_parking_spots_id_fk",
+          "tableFrom": "drive_times",
+          "tableTo": "parking_spots",
+          "columnsFrom": [
+            "parking_spot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "drive_times_start_point_id_parking_spot_id_pk": {
+          "columns": [
+            "start_point_id",
+            "parking_spot_id"
+          ],
+          "name": "drive_times_start_point_id_parking_spot_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "drive_times_method_check": {
+          "name": "drive_times_method_check",
+          "value": "\"drive_times\".\"method\" IN ('routed', 'estimate')"
+        },
+        "drive_times_drive_min_check": {
+          "name": "drive_times_drive_min_check",
+          "value": "\"drive_times\".\"drive_min\" >= 0"
+        },
+        "drive_times_estimate_check": {
+          "name": "drive_times_estimate_check",
+          "value": "\"drive_times\".\"method\" = 'routed' OR \"drive_times\".\"drive_m\" IS NULL"
+        }
+      }
+    },
+    "checks": {
+      "name": "checks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parking_spot_id": {
+          "name": "parking_spot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fact": {
+          "name": "fact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "evidence_url": {
+          "name": "evidence_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "evidence_note": {
+          "name": "evidence_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "checks_place_idx": {
+          "name": "checks_place_idx",
+          "columns": [
+            "place_id",
+            "fact",
+            "checked_at"
+          ],
+          "isUnique": false
+        },
+        "checks_parking_spot_idx": {
+          "name": "checks_parking_spot_idx",
+          "columns": [
+            "parking_spot_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "checks_place_id_places_id_fk": {
+          "name": "checks_place_id_places_id_fk",
+          "tableFrom": "checks",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "checks_parking_spot_id_parking_spots_id_fk": {
+          "name": "checks_parking_spot_id_parking_spots_id_fk",
+          "tableFrom": "checks",
+          "tableTo": "parking_spots",
+          "columnsFrom": [
+            "parking_spot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "checks_fact_check": {
+          "name": "checks_fact_check",
+          "value": "\"checks\".\"fact\" IN ('location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated')"
+        }
+      }
+    },
+    "parking_spots": {
+      "name": "parking_spots",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lat": {
+          "name": "lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lon": {
+          "name": "lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'ok'"
+        },
+        "reach": {
+          "name": "reach",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'unknown'"
+        },
+        "walk_to_place_m": {
+          "name": "walk_to_place_m",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "entrance_lat": {
+          "name": "entrance_lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "entrance_lon": {
+          "name": "entrance_lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "entrance_note": {
+          "name": "entrance_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "preferred": {
+          "name": "preferred",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_ref": {
+          "name": "source_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "parking_spots_place_idx": {
+          "name": "parking_spots_place_idx",
+          "columns": [
+            "place_id",
+            "state",
+            "reach"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "parking_spots_place_id_places_id_fk": {
+          "name": "parking_spots_place_id_places_id_fk",
+          "tableFrom": "parking_spots",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "parking_spots_kind_check": {
+          "name": "parking_spots_kind_check",
+          "value": "\"parking_spots\".\"kind\" IN ('lot', 'street', 'pull-off')"
+        },
+        "parking_spots_state_check": {
+          "name": "parking_spots_state_check",
+          "value": "\"parking_spots\".\"state\" IN ('ok', 'flagged', 'gone')"
+        },
+        "parking_spots_reach_check": {
+          "name": "parking_spots_reach_check",
+          "value": "\"parking_spots\".\"reach\" IN ('adjacent', 'routed', 'confirmed', 'unknown')"
+        },
+        "parking_spots_preferred_check": {
+          "name": "parking_spots_preferred_check",
+          "value": "\"parking_spots\".\"preferred\" IN (0, 1)"
+        },
+        "parking_spots_walk_check": {
+          "name": "parking_spots_walk_check",
+          "value": "\"parking_spots\".\"reach\" <> 'unknown' OR \"parking_spots\".\"walk_to_place_m\" IS NULL"
+        },
+        "parking_spots_entrance_pair_check": {
+          "name": "parking_spots_entrance_pair_check",
+          "value": "(\"parking_spots\".\"entrance_lat\" IS NULL) = (\"parking_spots\".\"entrance_lon\" IS NULL)"
+        },
+        "parking_spots_lat_range_check": {
+          "name": "parking_spots_lat_range_check",
+          "value": "\"parking_spots\".\"lat\" >= -90 AND \"parking_spots\".\"lat\" <= 90"
+        },
+        "parking_spots_lon_range_check": {
+          "name": "parking_spots_lon_range_check",
+          "value": "\"parking_spots\".\"lon\" >= -180 AND \"parking_spots\".\"lon\" <= 180"
+        }
+      }
+    },
+    "place_sources": {
+      "name": "place_sources",
+      "columns": {
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_ref": {
+          "name": "source_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "first_seen_at": {
+          "name": "first_seen_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "place_sources_place_idx": {
+          "name": "place_sources_place_idx",
+          "columns": [
+            "place_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "place_sources_place_id_places_id_fk": {
+          "name": "place_sources_place_id_places_id_fk",
+          "tableFrom": "place_sources",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "place_sources_source_source_ref_pk": {
+          "columns": [
+            "source",
+            "source_ref"
+          ],
+          "name": "place_sources_source_source_ref_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "place_tags": {
+      "name": "place_tags",
+      "columns": {
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag_slug": {
+          "name": "tag_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "place_tags_tag_idx": {
+          "name": "place_tags_tag_idx",
+          "columns": [
+            "tag_slug",
+            "place_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "place_tags_place_id_places_id_fk": {
+          "name": "place_tags_place_id_places_id_fk",
+          "tableFrom": "place_tags",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "place_tags_tag_slug_tags_slug_fk": {
+          "name": "place_tags_tag_slug_tags_slug_fk",
+          "tableFrom": "place_tags",
+          "tableTo": "tags",
+          "columnsFrom": [
+            "tag_slug"
+          ],
+          "columnsTo": [
+            "slug"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "place_tags_place_id_tag_slug_pk": {
+          "columns": [
+            "place_id",
+            "tag_slug"
+          ],
+          "name": "place_tags_place_id_tag_slug_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "places": {
+      "name": "places",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lat": {
+          "name": "lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lon": {
+          "name": "lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "retired_reason": {
+          "name": "retired_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "access": {
+          "name": "access",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'unknown'"
+        },
+        "access_source": {
+          "name": "access_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "access_checked_at": {
+          "name": "access_checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dogs": {
+          "name": "dogs",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'unknown'"
+        },
+        "dogs_source": {
+          "name": "dogs_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dogs_checked_at": {
+          "name": "dogs_checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dogs_note": {
+          "name": "dogs_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "land_kind": {
+          "name": "land_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "walk_m": {
+          "name": "walk_m",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "walk_m_source": {
+          "name": "walk_m_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "isolated_guess": {
+          "name": "isolated_guess",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'unknown'"
+        },
+        "isolated_cards": {
+          "name": "isolated_cards",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "standout": {
+          "name": "standout",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_ref": {
+          "name": "source_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "places_state_idx": {
+          "name": "places_state_idx",
+          "columns": [
+            "state"
+          ],
+          "isUnique": false
+        },
+        "places_source_idx": {
+          "name": "places_source_idx",
+          "columns": [
+            "source",
+            "source_ref"
+          ],
+          "isUnique": false
+        },
+        "places_lat_lon_idx": {
+          "name": "places_lat_lon_idx",
+          "columns": [
+            "lat",
+            "lon"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "places_merged_into_id_places_id_fk": {
+          "name": "places_merged_into_id_places_id_fk",
+          "tableFrom": "places",
+          "tableTo": "places",
+          "columnsFrom": [
+            "merged_into_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "places_state_check": {
+          "name": "places_state_check",
+          "value": "\"places\".\"state\" IN ('unlocated', 'candidate', 'checked', 'retired')"
+        },
+        "places_retired_reason_check": {
+          "name": "places_retired_reason_check",
+          "value": "\"places\".\"retired_reason\" IS NULL OR \"places\".\"retired_reason\" IN ('never-again', 'private', 'gone', 'duplicate')"
+        },
+        "places_access_check": {
+          "name": "places_access_check",
+          "value": "\"places\".\"access\" IN ('walkable', 'view-only', 'unknown', 'private')"
+        },
+        "places_dogs_check": {
+          "name": "places_dogs_check",
+          "value": "\"places\".\"dogs\" IN ('allowed', 'banned', 'unknown')"
+        },
+        "places_land_kind_check": {
+          "name": "places_land_kind_check",
+          "value": "\"places\".\"land_kind\" IS NULL OR \"places\".\"land_kind\" IN ('state-park', 'state-forest', 'state-wildlife-area', 'state-natural-area', 'state-trail', 'national-forest', 'army-corps', 'national-park', 'national-wildlife-refuge', 'county-park', 'city-park', 'regional-park', 'public-way', 'other')"
+        },
+        "places_isolated_guess_check": {
+          "name": "places_isolated_guess_check",
+          "value": "\"places\".\"isolated_guess\" IN ('yes', 'no', 'unknown')"
+        },
+        "places_isolated_cards_check": {
+          "name": "places_isolated_cards_check",
+          "value": "\"places\".\"isolated_cards\" IS NULL OR \"places\".\"isolated_cards\" IN ('yes', 'no')"
+        },
+        "places_standout_check": {
+          "name": "places_standout_check",
+          "value": "\"places\".\"standout\" IN (0, 1)"
+        },
+        "places_retired_pair_check": {
+          "name": "places_retired_pair_check",
+          "value": "(\"places\".\"state\" = 'retired') = (\"places\".\"retired_reason\" IS NOT NULL)"
+        },
+        "places_merged_pair_check": {
+          "name": "places_merged_pair_check",
+          "value": "(\"places\".\"retired_reason\" IS 'duplicate') = (\"places\".\"merged_into_id\" IS NOT NULL)"
+        },
+        "places_lat_lon_pair_check": {
+          "name": "places_lat_lon_pair_check",
+          "value": "(\"places\".\"lat\" IS NULL) = (\"places\".\"lon\" IS NULL)"
+        },
+        "places_unlocated_check": {
+          "name": "places_unlocated_check",
+          "value": "\"places\".\"state\" <> 'unlocated' OR \"places\".\"lat\" IS NULL"
+        },
+        "places_located_check": {
+          "name": "places_located_check",
+          "value": "\"places\".\"state\" IN ('unlocated', 'retired') OR \"places\".\"lat\" IS NOT NULL"
+        },
+        "places_lat_range_check": {
+          "name": "places_lat_range_check",
+          "value": "\"places\".\"lat\" IS NULL OR (\"places\".\"lat\" >= -90 AND \"places\".\"lat\" <= 90)"
+        },
+        "places_lon_range_check": {
+          "name": "places_lon_range_check",
+          "value": "\"places\".\"lon\" IS NULL OR (\"places\".\"lon\" >= -180 AND \"places\".\"lon\" <= 180)"
+        },
+        "places_walk_m_check": {
+          "name": "places_walk_m_check",
+          "value": "\"places\".\"walk_m\" IS NULL OR \"places\".\"walk_m\" >= 200"
+        }
+      }
+    },
+    "tags": {
+      "name": "tags",
+      "columns": {
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort": {
+          "name": "sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tags_active_check": {
+          "name": "tags_active_check",
+          "value": "\"tags\".\"active\" IN (0, 1)"
+        },
+        "tags_added_by_check": {
+          "name": "tags_added_by_check",
+          "value": "\"tags\".\"added_by\" IN ('list', 'owner')"
+        }
+      }
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "source_kinds": {
+      "name": "source_kinds",
+      "columns": {
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tag_slug": {
+          "name": "tag_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "source_kinds_tag_slug_tags_slug_fk": {
+          "name": "source_kinds_tag_slug_tags_slug_fk",
+          "tableFrom": "source_kinds",
+          "tableTo": "tags",
+          "columnsFrom": [
+            "tag_slug"
+          ],
+          "columnsTo": [
+            "slug"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "source_kinds_source_kind_pk": {
+          "columns": [
+            "source",
+            "kind"
+          ],
+          "name": "source_kinds_source_kind_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "source_pulls": {
+      "name": "source_pulls",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state_key": {
+          "name": "state_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resume_at": {
+          "name": "resume_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rows_written": {
+          "name": "rows_written",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "source_pulls_source_idx": {
+          "name": "source_pulls_source_idx",
+          "columns": [
+            "source",
+            "state_key",
+            "started_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "source_pulls_status_check": {
+          "name": "source_pulls_status_check",
+          "value": "\"source_pulls\".\"status\" IN ('running', 'paused', 'done')"
+        }
+      }
+    },
+    "cards": {
+      "name": "cards",
+      "columns": {
+        "walk_id": {
+          "name": "walk_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rating": {
+          "name": "rating",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parking": {
+          "name": "parking",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "people": {
+          "name": "people",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "access_problem": {
+          "name": "access_problem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "would_come_back": {
+          "name": "would_come_back",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "cards_walk_id_walks_id_fk": {
+          "name": "cards_walk_id_walks_id_fk",
+          "tableFrom": "cards",
+          "tableTo": "walks",
+          "columnsFrom": [
+            "walk_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "cards_rating_check": {
+          "name": "cards_rating_check",
+          "value": "\"cards\".\"rating\" IN ('loved', 'fine', 'never-again')"
+        },
+        "cards_parking_check": {
+          "name": "cards_parking_check",
+          "value": "\"cards\".\"parking\" IS NULL OR \"cards\".\"parking\" IN ('as-described', 'bad')"
+        },
+        "cards_people_check": {
+          "name": "cards_people_check",
+          "value": "\"cards\".\"people\" IS NULL OR \"cards\".\"people\" IN ('empty', 'a-few', 'crowded')"
+        },
+        "cards_access_problem_check": {
+          "name": "cards_access_problem_check",
+          "value": "\"cards\".\"access_problem\" IS NULL OR \"cards\".\"access_problem\" IN (0, 1)"
+        },
+        "cards_would_come_back_check": {
+          "name": "cards_would_come_back_check",
+          "value": "\"cards\".\"would_come_back\" IS NULL OR \"cards\".\"would_come_back\" IN (0, 1)"
+        }
+      }
+    },
+    "start_points": {
+      "name": "start_points",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "address_text": {
+          "name": "address_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lat": {
+          "name": "lat",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lon": {
+          "name": "lon",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "start_points_one_home_idx": {
+          "name": "start_points_one_home_idx",
+          "columns": [
+            "kind"
+          ],
+          "isUnique": true,
+          "where": "\"start_points\".\"kind\" = 'home' AND \"start_points\".\"active\" = 1"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "start_points_kind_check": {
+          "name": "start_points_kind_check",
+          "value": "\"start_points\".\"kind\" IN ('home', 'address')"
+        },
+        "start_points_active_check": {
+          "name": "start_points_active_check",
+          "value": "\"start_points\".\"active\" IN (0, 1)"
+        },
+        "start_points_lat_range_check": {
+          "name": "start_points_lat_range_check",
+          "value": "\"start_points\".\"lat\" >= -90 AND \"start_points\".\"lat\" <= 90"
+        },
+        "start_points_lon_range_check": {
+          "name": "start_points_lon_range_check",
+          "value": "\"start_points\".\"lon\" >= -180 AND \"start_points\".\"lon\" <= 180"
+        }
+      }
+    },
+    "walks": {
+      "name": "walks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "place_id": {
+          "name": "place_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "parking_spot_id": {
+          "name": "parking_spot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "walked_on": {
+          "name": "walked_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "memo": {
+          "name": "memo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "walks_place_idx": {
+          "name": "walks_place_idx",
+          "columns": [
+            "place_id"
+          ],
+          "isUnique": false
+        },
+        "walks_walked_on_idx": {
+          "name": "walks_walked_on_idx",
+          "columns": [
+            "walked_on"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "walks_place_id_places_id_fk": {
+          "name": "walks_place_id_places_id_fk",
+          "tableFrom": "walks",
+          "tableTo": "places",
+          "columnsFrom": [
+            "place_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "walks_parking_spot_id_parking_spots_id_fk": {
+          "name": "walks_parking_spot_id_parking_spots_id_fk",
+          "tableFrom": "walks",
+          "tableTo": "parking_spots",
+          "columnsFrom": [
+            "parking_spot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "walks_origin_check": {
+          "name": "walks_origin_check",
+          "value": "\"walks\".\"origin\" IN ('log', 'seed')"
+        },
+        "walks_day_check": {
+          "name": "walks_day_check",
+          "value": "\"walks\".\"origin\" = 'seed' OR \"walks\".\"walked_on\" IS NOT NULL"
+        },
+        "walks_place_check": {
+          "name": "walks_place_check",
+          "value": "\"walks\".\"origin\" = 'seed' OR \"walks\".\"place_id\" IS NOT NULL"
+        },
+        "walks_memo_check": {
+          "name": "walks_memo_check",
+          "value": "\"walks\".\"place_id\" IS NOT NULL OR \"walks\".\"memo\" IS NOT NULL"
+        },
+        "walks_walked_on_check": {
+          "name": "walks_walked_on_check",
+          "value": "\"walks\".\"walked_on\" IS NULL OR \"walks\".\"walked_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

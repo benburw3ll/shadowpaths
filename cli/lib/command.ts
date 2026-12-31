@@ -8,6 +8,7 @@
 // because `pnpm sp` with no name loads every command to list it.
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { type Runner, runnerFor } from './run.ts'
 
 /** The checkout this CLI sits in. */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -19,6 +20,8 @@ export interface CommandIo {
   /** The checkout the command works on. */
   root: string
   env: Record<string, string | undefined>
+  /** Starts another program. A test hands in a fake (cli/lib/fake-io.ts). */
+  run: Runner
 }
 
 export interface Command {
@@ -49,5 +52,6 @@ export function realIo(): CommandIo {
     err: (line) => process.stderr.write(`${line}\n`),
     root: REPO_ROOT,
     env: process.env,
+    run: runnerFor(REPO_ROOT),
   }
 }

@@ -62,12 +62,13 @@ routes.post('/', async (c) => {
 /** What is left this month, and whether a dig would start. Read only. */
 routes.get('/budget', async (c) => {
   await endLateDigs(c.env)
-  const [money, running] = await Promise.all([
+  const [money, running, last] = await Promise.all([
     budget(c.env),
     c.env.DB.prepare("SELECT id FROM digs WHERE status IN ('queued', 'running', 'checking') LIMIT 1").first<{ id: string }>(),
+    c.env.DB.prepare("SELECT id FROM digs WHERE status IN ('done', 'failed') ORDER BY created_at DESC, id DESC LIMIT 1").first<{ id: string }>(),
   ])
   const refusal = money.refusal ?? ((await loadSettings(c.env.DB))['sources.states'].length === 0 ? 'no-states' : null)
-  return c.json({ ...money, refusal, running_id: running?.id ?? null } satisfies DigBudget)
+  return c.json({ ...money, refusal, running_id: running?.id ?? null, last_id: last?.id ?? null } satisfies DigBudget)
 })
 
 /** The last dig that started, or null. A press that was refused is not a dig. */

@@ -51,6 +51,11 @@ export function DigButton({ ask, askId }: DigButtonProps) {
           {copy.seeRunning}
         </ButtonLink>
       )}
+      {money?.running_id === null && money.last_id !== null && (
+        <ButtonLink kind="quiet" wide to="/digs/latest">
+          {copy.last}
+        </ButtonLink>
+      )}
       {money && (
         <Sheet
           open={asking}

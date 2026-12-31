@@ -19,6 +19,7 @@ const BUDGET: DigBudget = {
   mode: 'direct',
   refusal: null,
   running_id: null,
+  last_id: null,
 }
 
 const WAITING: Dig = { id: ID, ask_id: ASK_ID, status: 'running', failure: null, created_at: '2026-12-31T12:00:00.000Z', finished_at: null, cost_micro_usd: 5_000_000, checked: [], candidates: [], known: 0, dropped: [], fits: false }
@@ -49,7 +50,7 @@ test('the button asks once, and the dig is waited for and then shown', async ({ 
   await shows(page, WAITING)
   await page.goto('/gallery/dig')
   await expect(page.getByText('$14.20 left this month, about 15 digs')).toBeVisible()
-  await shot(page, 'features/digs', 'dig-button')
+  await expect(page.getByRole('link', { name: 'The last dig' }), 'no dig has ended yet').toHaveCount(0)
 
   let presses = 0
   page.on('request', (request) => (presses += Number(request.method() === 'POST')))
@@ -82,10 +83,22 @@ test('the button is off, and says why', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Dig for something new' })).toBeDisabled()
   await expect(page.getByText("This month's dig money is used up.")).toBeVisible()
 
-  await answer(page, 'GET', '/digs/budget', { ...BUDGET, refusal: 'busy', running_id: ID })
+  await answer(page, 'GET', '/digs/budget', { ...BUDGET, refusal: 'busy', running_id: ID, last_id: ASK_ID })
   await page.reload()
   await expect(page.getByRole('link', { name: 'See how it is going' })).toHaveAttribute('href', `/digs/${ID}`)
+  await expect(page.getByRole('link', { name: 'The last dig' })).toHaveCount(0)
   await shot(page, 'features/digs', 'dig-button-off')
+})
+
+test('the last dig is one press from the button once it has ended', async ({ page }) => {
+  await answer(page, 'GET', '/digs/budget', { ...BUDGET, last_id: ID })
+  await shows(page, DONE, 'latest')
+  await page.goto('/gallery/dig')
+  const last = page.getByRole('link', { name: 'The last dig' })
+  await expect(last).toBeVisible()
+  await shot(page, 'features/digs', 'dig-button')
+  await last.click()
+  await expect(page.getByRole('heading', { name: '2 new places' })).toBeVisible()
 })
 
 test('a dig that failed says why, and what it cost', async ({ page }) => {

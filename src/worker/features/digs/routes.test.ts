@@ -108,10 +108,15 @@ describe('the wait and the result', () => {
 
   it('gives the budget: the cap less the spend, and about how many digs that is', async () => {
     const month = new Date().toISOString().slice(0, 7)
+    const budget = async () => DigBudget.parse(await (await call('/api/v1/digs/budget')).json())
+    expect(await budget()).toMatchObject({ running_id: null, last_id: null })
+    await addDig('refused', { fail_reason: 'cap' })
+    expect((await budget()).last_id).toBeNull()
     await addSpend(await addDig(), 1.5, { month })
-    await addSpend(await addDig(), 0.5, { month })
+    const last = await addDig()
+    await addSpend(last, 0.5, { month })
     const running = await addDig('running', { created_at: new Date().toISOString() })
-    expect(DigBudget.parse(await (await call('/api/v1/digs/budget')).json())).toMatchObject({
+    expect(await budget()).toMatchObject({
       cap_micro_usd: 20_000_000,
       spent_micro_usd: 2_000_000,
       left_micro_usd: 18_000_000,
@@ -119,6 +124,7 @@ describe('the wait and the result', () => {
       about_digs: 18,
       refusal: 'busy',
       running_id: running,
+      last_id: last,
     })
   })
 })

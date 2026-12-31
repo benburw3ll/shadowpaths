@@ -38,6 +38,8 @@ export const DigBudget = z.object({
   refusal: DigRefusal.nullable(),
   /** The dig that is under way, when the refusal is `busy`. */
   running_id: Id.nullable(),
+  /** The last dig that ended, or null when none has. */
+  last_id: Id.nullable(),
 })
 export type DigBudget = z.infer<typeof DigBudget>
 

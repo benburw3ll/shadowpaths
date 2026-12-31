@@ -108,7 +108,7 @@ export async function refusalFor(db: Db, settings: Settings, at: Date): Promise<
 }
 
 /** What is left, for the button and the Settings screen (rule 8). */
-export async function budgetOf(db: Db, settings: Settings, at: Date): Promise<Omit<DigBudget, 'refusal' | 'running_id'>> {
+export async function budgetOf(db: Db, settings: Settings, at: Date): Promise<Omit<DigBudget, 'refusal' | 'running_id' | 'last_id'>> {
   const month = monthOf(at)
   const [spent, average] = await Promise.all([spentIn(db, month), averageDig(db)])
   const cap = capOf(settings)

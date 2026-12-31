@@ -104,7 +104,7 @@ export async function canStartDig(env: Env, now = new Date()): Promise<{ ok: tru
 export const costOfDig = (env: Env, digId: string): Promise<number> => spentOn(env.DB, digId)
 
 /** What is left this month, about how many digs that is, and whether one would start. */
-export async function budget(env: Env, now = new Date()): Promise<Omit<DigBudget, 'running_id'>> {
+export async function budget(env: Env, now = new Date()): Promise<Omit<DigBudget, 'running_id' | 'last_id'>> {
   const settings = await loadSettings(env.DB)
   const [money, start] = await Promise.all([budgetOf(env.DB, settings, now), canStartDig(env, now)])
   return { ...money, refusal: start.ok ? null : start.reason }

@@ -47,6 +47,12 @@ export async function spentIn(db: Db, month: string): Promise<number> {
   return row?.spent ?? 0
 }
 
+/** What one dig has cost so far, with what is held for a request that has no answer. */
+export async function spentOn(db: Db, digId: string): Promise<number> {
+  const row = await db.prepare('SELECT coalesce(sum(cost_micro_usd), 0) AS spent FROM ai_ledger WHERE dig_id = ?').bind(digId).first<{ spent: number }>()
+  return row?.spent ?? 0
+}
+
 /** The most one dig has cost, over every month. */
 async function dearestDig(db: Db): Promise<number> {
   const row = await db
@@ -91,7 +97,7 @@ export async function refusalFor(db: Db, settings: Settings, at: Date): Promise<
 }
 
 /** What is left, for the button and the Settings screen (rule 8). */
-export async function budgetOf(db: Db, settings: Settings, at: Date): Promise<Omit<DigBudget, 'refusal'>> {
+export async function budgetOf(db: Db, settings: Settings, at: Date): Promise<Omit<DigBudget, 'refusal' | 'running_id'>> {
   const month = monthOf(at)
   const [spent, average] = await Promise.all([spentIn(db, month), averageDig(db)])
   const cap = capOf(settings)
@@ -137,8 +143,7 @@ export async function holdFor(db: Db, settings: Settings, digId: string, request
     .bind(id, digId, month, request.model, request.mode, reserveOf(settings), at.toISOString(), capOf(settings)!)
     .first<{ cost_micro_usd: number }>()
   if (row !== null) return { id, price: priceOf(settings, request.model)!, held_micro_usd: row.cost_micro_usd }
-  const dig = await db.prepare('SELECT coalesce(sum(cost_micro_usd), 0) AS used FROM ai_ledger WHERE dig_id = ?').bind(digId).first<{ used: number }>()
-  return reserveOf(settings) - (dig?.used ?? 0) > 0 ? 'cap' : 'reserve'
+  return reserveOf(settings) - (await spentOn(db, digId)) > 0 ? 'cap' : 'reserve'
 }
 
 /** Puts the real cost in place of what was held. */

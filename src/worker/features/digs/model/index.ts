@@ -5,9 +5,10 @@ import type { DigBudget, DigRefusal } from '../../../../shared/contracts/digs.ts
 import type { Env } from '../../../env.ts'
 import { logLine } from '../../../lib/log.ts'
 import { loadSettings } from '../../../lib/settings.ts'
+import { setDigAnswer } from '../set-dig.ts'
 import { hasKey, providerClient } from './client.ts'
 import { fakeModelClient } from './fake.ts'
-import { budgetOf, costOf, holdFor, refusalFor, settle } from './ledger.ts'
+import { budgetOf, costOf, holdFor, refusalFor, settle, spentOn } from './ledger.ts'
 import { type ModelAnswer, ModelCallError, type ModelClient, type ModelRequest, type ModelUsage } from './types.ts'
 
 export type { ModelAnswer, ModelRequest } from './types.ts'
@@ -19,8 +20,13 @@ export type { ModelAnswer, ModelRequest } from './types.ts'
  */
 function clientFor(env: Env): ModelClient | null {
   if (!import.meta.env.DEV) return providerClient(env)
-  const real = hasKey(env) && (env.REAL_SERVICES ?? '').split(',').some((name) => name.trim() === 'model')
-  return real ? providerClient(env) : fakeModelClient([{}])
+  return answersAreSet(env) ? fakeModelClient([setDigAnswer]) : providerClient(env)
+}
+
+/** Whether a dig brings back the set dig of fixtures/digs, and so what the map says is set too. */
+export function answersAreSet(env: Env): boolean {
+  if (!import.meta.env.DEV) return false
+  return !hasKey(env) || !(env.REAL_SERVICES ?? '').split(',').some((name) => name.trim() === 'model')
 }
 
 export type CallResult =
@@ -93,8 +99,11 @@ export async function canStartDig(env: Env, now = new Date()): Promise<{ ok: tru
   return reason === null ? { ok: true } : { ok: false, reason }
 }
 
+/** What one dig has cost so far. */
+export const costOfDig = (env: Env, digId: string): Promise<number> => spentOn(env.DB, digId)
+
 /** What is left this month, about how many digs that is, and whether one would start. */
-export async function budget(env: Env, now = new Date()): Promise<DigBudget> {
+export async function budget(env: Env, now = new Date()): Promise<Omit<DigBudget, 'running_id'>> {
   const settings = await loadSettings(env.DB)
   const [money, start] = await Promise.all([budgetOf(env.DB, settings, now), canStartDig(env, now)])
   return { ...money, refusal: start.ok ? null : start.reason }

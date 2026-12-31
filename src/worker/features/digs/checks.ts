@@ -43,11 +43,6 @@ export interface CheckInput {
   finds: readonly RawFind[]
   /** Every address the tools returned in this dig. */
   read: readonly string[]
-  /**
-   * False: when the map can't be read at all, save nothing and say so, so the job can wait and try
-   * again. True: drop what can't be checked.
-   */
-  last_try: boolean
 }
 
 /** What the checks ask of the rest of the app. A test hands in fakes. */
@@ -62,40 +57,56 @@ const REAL: CheckDeps = { assess: assessPlaces, drive: driveMinutesFor, around: 
 
 export type CheckCounts = Record<DigFindOutcome, number>
 
-/** What the map said of a dig's finds. */
-interface Looked {
-  assessed: ReadonlyMap<string, Assessment>
-  minutes: ReadonlyMap<string, number>
+/** What the map, the land records and the roads said of a dig's finds. Plain data: a step of the job keeps it. */
+export interface Looked {
+  assessed: Assessment[]
+  minutes: DriveMinutes[]
   /** The finds whose claimed spot is known not to be on a motorway or a trunk road. */
-  off_fast_roads: ReadonlySet<string>
+  off_fast_roads: string[]
+  /** The map answered for none of them. The job waits and asks again before it gives up on them. */
+  unread: boolean
+}
+
+/** Checks 1 and 2 and half of 3, which need no map, for every find in order. */
+function parse(input: CheckInput, settings: Settings): Parsed[] {
+  const wasRead = pagesRead(input.read)
+  return input.finds.map(({ id, raw }, i) => first(id, i >= settings['ai.dig_max_finds'] ? null : raw, raw, input, wasRead))
+}
+
+const isStanding = (find: Parsed): find is Standing => find.drop === null
+
+/**
+ * Asks every outside service about the finds that still stand, and saves nothing. `before` is what
+ * an earlier look saw: what the map answered then is not asked for again, so a dig stays under the
+ * 50 outside calls the free plan gives it.
+ */
+export async function lookAtFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL, before?: Looked): Promise<Looked> {
+  const standing = parse(input, await loadSettings(env.DB)).filter(isStanding)
+  return look(env, input, standing, pagesRead(input.read), deps, before?.assessed.some((one) => one.checked) ? before.assessed : null)
 }
 
 /**
- * Checks every find, in order, and saves what each came to: one transaction for each find, with its
- * `dig_finds` row in it. A find whose row is there already is left alone, so a step that runs twice
- * saves nothing twice. Null when the map could not be read and this was not the last try.
+ * Settles every find, in order, from what was seen: one transaction for each, with its `dig_finds`
+ * row in it. A find whose row is there already is left alone, so a step that runs twice saves
+ * nothing twice. It calls nothing outside.
  */
-export async function checkFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL): Promise<CheckCounts | null> {
+export async function saveFinds(env: Env, input: CheckInput, looked: Looked): Promise<CheckCounts> {
   const started = Date.now()
   const settings = await loadSettings(env.DB)
-  const wasRead = pagesRead(input.read)
   const { results } = await env.DB.prepare('SELECT id FROM dig_finds WHERE dig_id = ?').bind(input.dig_id).all<{ id: string }>()
   const done = new Set(results.map((row) => row.id))
-
-  // Checks 1, 2 and the half of 3 that needs no map.
-  const parsed = input.finds.filter(({ id }) => !done.has(id)).map(({ id, raw }, i) => first(id, i >= settings['ai.dig_max_finds'] ? null : raw, raw, input, wasRead))
-  const standing = parsed.filter((find): find is Standing => find.drop === null)
-  const looked = await look(env, input, standing, wasRead, deps)
-  const unread = standing.length > 0 && standing.every(({ id }) => looked.assessed.get(id)?.checked !== true)
-  if (unread && !input.last_try) return null
-
-  for (const find of parsed) {
-    if (find.drop !== null) await applyWrites(env.DB, [rowFor(input.dig_id, find, 'dropped', find.drop, null)])
-    else await settleFind(env, input, find, looked, settings, wasRead)
+  for (const find of parse(input, settings).filter(({ id }) => !done.has(id))) {
+    if (isStanding(find)) await settleFind(env, input, find, looked, settings, pagesRead(input.read))
+    else await applyWrites(env.DB, [rowFor(input.dig_id, find, 'dropped', find.drop, null)])
   }
   const counts = await countFinds(env, input.dig_id)
   logLine('dig_checked', { dig: input.dig_id, finds: input.finds.length, ...counts, ms: Date.now() - started })
   return counts
+}
+
+/** The nine checks from end to end. */
+export async function checkFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL): Promise<CheckCounts> {
+  return saveFinds(env, input, await lookAtFinds(env, input, deps))
 }
 
 interface Fallen {
@@ -126,14 +137,13 @@ function first(id: string, given: unknown, raw: unknown, input: CheckInput, wasR
 type WasRead = ReturnType<typeof pagesRead>
 
 /** Asks the map, the drive times and the roads: one call to each for all the finds together. */
-async function look(env: Env, input: CheckInput, finds: readonly Standing[], wasRead: WasRead, deps: CheckDeps): Promise<Looked> {
-  const nothing: Looked = { assessed: new Map(), minutes: new Map(), off_fast_roads: new Set() }
-  if (finds.length === 0) return nothing
+async function look(env: Env, input: CheckInput, finds: readonly Standing[], wasRead: WasRead, deps: CheckDeps, seen: Assessment[] | null): Promise<Looked> {
+  if (finds.length === 0) return { assessed: [], minutes: [], off_fast_roads: [], unread: false }
   const slugOf = new Map(input.kinds.map((kind) => [kind.label, kind.slug]))
   const points = finds.map(({ id, find }) => ({ ref: id, name: find.name, kind: slugOf.get(find.kind) ?? null, lat: find.lat, lon: find.lon }))
-  const assessed = new Map((await orNull(() => deps.assess(env, points)))?.map((assessment) => [assessment.ref, assessment]))
-  const located = points.filter(({ ref }) => isLocated(assessed.get(ref), input.region))
-  if (located.length === 0) return { ...nothing, assessed }
+  const assessed = seen ?? (await orNull(() => deps.assess(env, points))) ?? []
+  const located = points.filter(({ ref }) => isLocated(byRef(assessed, ref), input.region))
+  if (located.length === 0) return { assessed, minutes: [], off_fast_roads: [], unread: !assessed.some((one) => one.checked) }
 
   const minutes = await orNull(() => deps.drive(env, input.ask.start_point_id, located.map(({ ref, lat, lon }) => ({ ref, lat, lon }))))
   const claimed = finds.flatMap(({ id, find }) => {
@@ -143,11 +153,15 @@ async function look(env: Env, input: CheckInput, finds: readonly Standing[], was
   const roads = claimed.length === 0 ? null : await orNull(() => deps.around(env, claimed, ON_ROAD_M))
   return {
     assessed,
-    minutes: new Map(minutes?.map((found) => [found.ref, found.drive_min])),
+    minutes: minutes ?? [],
     // With no answer from the map nobody knows what road it is on, and the spot is not kept.
-    off_fast_roads: new Set(roads === null ? [] : claimed.filter((spot) => !onFastRoad(spot, roads)).map(({ ref }) => ref)),
+    off_fast_roads: roads === null ? [] : claimed.filter((spot) => !onFastRoad(spot, roads)).map(({ ref }) => ref),
+    // Drive times that did not come are asked for again too: without one a find can't be checked.
+    unread: minutes === null,
   }
 }
+
+const byRef = <T extends { ref: string }>(all: readonly T[], ref: string): T | undefined => all.find((one) => one.ref === ref)
 
 /** An outside service that does not answer is "not checked", never "fine". */
 async function orNull<T>(ask: () => Promise<T>): Promise<T | null> {
@@ -174,10 +188,10 @@ async function settleFind(env: Env, input: CheckInput, found: Standing, looked: 
   const { id, find } = found
   const drop = (reason: DigDrop) => applyWrites(env.DB, [rowFor(input.dig_id, found, 'dropped', reason, null)])
 
-  const assessment = looked.assessed.get(id)
+  const assessment = byRef(looked.assessed, id)
   if (assessment?.checked !== true) return drop('not-checked')
   if (!isLocated(assessment, input.region)) return drop('no-location')
-  const drive_min = looked.minutes.get(id)
+  const drive_min = byRef(looked.minutes, id)?.drive_min
   if (drive_min === undefined) return drop('not-checked')
   if (drive_min > settings['ask.max_drive_min']) return drop('out-of-range')
 
@@ -199,7 +213,7 @@ async function settleFind(env: Env, input: CheckInput, found: Standing, looked: 
   draft = cite(draft)
   draft = tagPlace(draft, [slug], { source: 'dig', at, known: new Set([slug]) }).draft
   draft = withWhatTheMapSays(draft, assessment, at)
-  draft = withWhatTheFindClaims(draft, find, { keep_spot: looked.off_fast_roads.has(id), id, at }, wasRead)
+  draft = withWhatTheFindClaims(draft, find, { keep_spot: looked.off_fast_roads.includes(id), id, at }, wasRead)
   draft = recheckState(draft, at)
 
   const lacks = lacksOf(draft)

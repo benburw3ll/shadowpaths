@@ -7,8 +7,8 @@ import type { DigFind } from '../../src/shared/contracts/digs.ts'
 
 const page = (name: string) => `https://example.com/digs/${name}`
 
-/** Every address the tools "returned". The signal tower's page is not among them. */
-export const SET_DIG_READ = ['pump-house', 'pump-house-history', 'pump-house-parking', 'glass-works', 'mill-ruins'].map(page)
+/** Every address the tools "returned". The signal tower's page is not among them. Marked pure, so a build drops it. */
+export const SET_DIG_READ = /* @__PURE__ */ ['pump-house', 'pump-house-history', 'pump-house-parking', 'glass-works', 'mill-ruins'].map(page)
 
 const find = (kind: string, more: Pick<DigFind, 'name' | 'what_is_there' | 'lat' | 'lon' | 'pages'> & Partial<DigFind>): DigFind => ({
   kind,

@@ -10,7 +10,7 @@ import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
 import type { RowOf } from '../../core/writes.ts'
 import type { MapFeature } from '../../seams/map-data/index.ts'
-import { type CheckDeps, type CheckInput, checkFinds } from './checks.ts'
+import { type CheckDeps, type CheckInput, checkFinds, lookAtFinds } from './checks.ts'
 import { SAMPLE_ASK, addDig, setSetting } from './testing.ts'
 
 const RUINS = { slug: 'ruins', label: 'Ruins' }
@@ -45,7 +45,6 @@ async function check(finds: unknown[], faked: Faked = {}, more: Partial<CheckInp
     kinds: [RUINS],
     finds: finds.map((raw) => ({ id: newId(), raw })),
     read: SET_DIG_READ,
-    last_try: true,
     ...more,
   }
   const counts = await checkFinds(env, input, deps)
@@ -141,10 +140,22 @@ describe('checks 1 to 4 drop a find, with the reason', () => {
   it('not-checked, when the map does not answer', async () => {
     const silent = { assess: (points: readonly AssessPoint[]) => points.map((p) => goodAssessment(p, { checked: false })) }
     expect(await dropped(PUMP_HOUSE, silent)).toEqual(['dropped', 'not-checked'])
-    // Before the last try it saves nothing, so the job can wait and ask again.
-    const { counts, rows } = await check([PUMP_HOUSE], silent, { last_try: false })
-    expect([counts, rows]).toEqual([null, []])
+    // The job is told, so it can wait and ask again before it saves anything.
+    const { input } = await check([])
+    const finds = [{ id: newId(), raw: PUMP_HOUSE }]
+    expect((await lookAtFinds(env, { ...input, finds }, fakes(silent))).unread).toBe(true)
+    expect((await lookAtFinds(env, { ...input, finds }, fakes())).unread).toBe(false)
   })
+})
+
+it('asks the map once when only the drive times did not come', async () => {
+  const { input } = await check([])
+  const mine = { ...input, finds: [{ id: newId(), raw: PUMP_HOUSE }] }
+  const deps = fakes()
+  const looked = await lookAtFinds(env, mine, { ...deps, drive: () => Promise.resolve(null) })
+  expect(looked.unread).toBe(true)
+  expect(await lookAtFinds(env, mine, deps, looked)).toMatchObject({ unread: false, minutes: [{ drive_min: 40 }] })
+  expect(deps.assess).toHaveBeenCalledTimes(1)
 })
 
 describe('check 5: a place the list already holds', () => {

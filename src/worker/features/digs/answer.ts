@@ -7,8 +7,10 @@ import { type CallOptions, type ModelRequest, callModel } from './model/index.ts
 export interface ResearchOptions extends Pick<CallOptions, 'client'> {
   /** How often a paused turn is sent back. */
   max_continues: number
-  /** The moment the dig must be over, in milliseconds. */
+  /** The moment the dig must be over, in milliseconds. Nothing is sent after it. */
   deadline: number
+  /** How much longer to wait for an answer that is under way, only so that its real cost is known. */
+  patience_ms?: number
   now?: () => Date
 }
 
@@ -30,15 +32,16 @@ export async function research(env: Env, digId: string, request: ModelRequest, o
   const read = new Set<string>()
   let paused: ModelRequest['paused'] = []
   for (let continues = 0; ; continues++) {
-    const timeout_ms = options.deadline - now().getTime()
-    if (timeout_ms <= 0) return { ok: false, reason: 'timeout', ...counted }
-    const result = await callModel(env, digId, { ...request, paused }, { client: options.client, now, timeout_ms })
+    const left_ms = options.deadline - now().getTime()
+    if (left_ms <= 0) return { ok: false, reason: 'timeout', ...counted }
+    const result = await callModel(env, digId, { ...request, paused }, { client: options.client, now, timeout_ms: left_ms + (options.patience_ms ?? 0) })
     if (!result.ok) return { ok: false, reason: !result.sent ? result.reason : result.code === 'timeout' ? 'timeout' : 'model-error', ...counted }
 
     const { answer } = result
     counted.searches += answer.usage.web_searches
     counted.fetches += answer.usage.web_fetches
     for (const url of answer.read) read.add(url)
+    if (now().getTime() > options.deadline) return { ok: false, reason: 'timeout', ...counted }
     if (answer.stop === 'end_turn') {
       return answer.text === null ? { ok: false, reason: 'bad-answer', ...counted } : { ok: true, text: answer.text, read: [...read], ...counted }
     }

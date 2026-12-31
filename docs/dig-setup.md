@@ -44,9 +44,9 @@ With no key it lists every setting it can change. Without `--remote` it changes 
 | --- | --- |
 | The month's money is used | Nothing: it starts again on the 1st, in UTC |
 | A dig is already running | Wait for it |
-| A dig cost more than one is allowed to | Look at what it cost on the Settings screen, then set `ai.dig_reserve_usd` above that |
-| The limit at the provider is not recorded | Step 4 |
-| No key is in place | Step 4 |
+| A dig cost more than one dig may | Look at what it cost (**The last dig**, on the Settings screen), then set `ai.dig_reserve_usd` above that |
+| Digs are not set up yet | Step 4: the limit at the provider is not recorded, or no key is in place |
+| No state is turned on around here | Turn one on in Settings |
 
 A request that never gets an answer keeps counting for the rest of the month at the most it could have cost. The app can't know what it was billed, so it assumes the worst.
 

@@ -4,6 +4,7 @@
 // There is no list of paths it lets through and no way round it by a header, a query or a cookie.
 import type { MiddlewareHandler } from 'hono'
 import type { AppEnv } from '../env.ts'
+import { errorResponse } from '../lib/errors.ts'
 import { logLine } from '../lib/log.ts'
 import { type Refusal, type TeamKeys, accessConfig, checkToken, publishedKeys } from './access.ts'
 
@@ -40,5 +41,21 @@ export function ownerOnly(keysOf: (team: string) => TeamKeys = publishedKeys): M
     if (refusal === null) return next()
     logLine('refused', { reason: refusal })
     return refuse()
+  }
+}
+
+/**
+ * Refuses a write that another site's page sent. The sign-in is a cookie, which the browser adds to
+ * such a request too, so the owner's token alone does not show that the owner meant it. Every
+ * browser says where a request came from in `Sec-Fetch-Site`, and a page can't change it. What is
+ * not a browser does not send it.
+ */
+export function ownPagesOnly(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const from = c.req.header('Sec-Fetch-Site')
+    const reads = c.req.method === 'GET' || c.req.method === 'HEAD'
+    if (reads || from === undefined || from === 'same-origin') return next()
+    logLine('refused', { reason: 'other_site' })
+    return errorResponse('refused', 'That request came from another site.')
   }
 }

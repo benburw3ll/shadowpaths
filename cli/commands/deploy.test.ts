@@ -1,9 +1,12 @@
 // The deploy, with real git on a throwaway checkout and a stand-in for wrangler and pnpm. Nothing
 // here reaches an account.
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FAKE_DEPLOYMENT, type FakeCheckout, fakeCheckout } from '../lib/fake-checkout.ts'
+import { REPO_ROOT } from '../lib/command.ts'
 import type { FakeCall } from '../lib/fake-io.ts'
 import type { RunResult } from '../lib/run.ts'
 import { command } from './deploy.ts'
@@ -87,7 +90,39 @@ describe('deploy', () => {
     checkout.git('commit', '--quiet', '--message', 'more')
     const other = run()
     await expect(other.done).rejects.toThrow('not on main')
-    expect([...dirty.steps(), ...other.steps()]).toEqual([])
+    // The same commit on main, which GitHub has not seen.
+    checkout.git('switch', '--quiet', 'main')
+    checkout.git('merge', '--quiet', '--ff-only', 'other')
+    const ahead = run()
+    await expect(ahead.done).rejects.toThrow('not the main on GitHub')
+    checkout.git('remote', 'set-url', 'origin', join(checkout.privateDir, 'gone.git'))
+    const alone = run()
+    await expect(alone.done).rejects.toThrow('could not be asked')
+    expect([dirty, other, ahead, alone].flatMap((r) => r.steps())).toEqual([])
+  })
+
+  it('leaves no id behind when it is stopped half way', () => {
+    const folder = join(checkout.root, 'dist', 'shadowpaths')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'wrangler.json'), JSON.stringify({ d1_databases: [{ binding: 'DB' }] }))
+    const load = (path: string) => JSON.stringify(pathToFileURL(join(REPO_ROOT, 'cli', path)).href)
+    // Ctrl+C ends the process from its signal handler, so no `finally` runs.
+    const script = `
+      import { readdirSync } from 'node:fs'
+      import { command } from ${load('commands/deploy.ts')}
+      import { fakeIo } from ${load('lib/fake-io.ts')}
+      import { runnerFor } from ${load('lib/run.ts')}
+      const [root, folder] = process.argv.slice(1)
+      const git = runnerFor(root)
+      const onRun = (call) => {
+        if (call.tool === 'git') return git('git', call.args)
+        if (call.tool === 'wrangler') { console.log(readdirSync(folder).join()); process.exit(130) }
+      }
+      await command.run([], fakeIo({ root, onRun }).io)`
+    const stopped = spawnSync(process.execPath, ['--input-type=module', '--eval', script, checkout.root, folder], { encoding: 'utf8' })
+    expect([stopped.status, stopped.stdout.trim()]).toEqual([130, 'wrangler.deploy.json,wrangler.json'])
+    expect(readdirSync(folder)).toEqual(['wrangler.json'])
+    expect(readdirSync(checkout.privateDir)).toEqual(['deploy.json'])
   })
 
   it('takes a sign-in page from Access as closed, and shouts when a stranger gets in', async () => {

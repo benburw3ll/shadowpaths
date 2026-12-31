@@ -1,14 +1,14 @@
 // The one chain every request goes through. FROZEN after wave 1.
 //
 // The order is the design (docs/adr/0001, decisions 3 and 4):
-//   1. the owner check, before any file and any route;
+//   1. the owner check, before any file and any route, then that a write came from the app's own pages;
 //   2. the API under /api/v1/, one folder per feature;
 //   3. everything else is a static file of the app, or the app's own page.
 import { Hono } from 'hono'
 import type { Health } from '../shared/contracts/errors.ts'
 import { API_BASE } from '../shared/features.ts'
 import type { TeamKeys } from './auth/access.ts'
-import { ownerOnly } from './auth/index.ts'
+import { ownPagesOnly, ownerOnly } from './auth/index.ts'
 import type { AppEnv } from './env.ts'
 import { mountFeatures } from './features/index.ts'
 import { errorResponse, handleError } from './lib/errors.ts'
@@ -18,6 +18,7 @@ export function createApp(options: { keysOf?: (team: string) => TeamKeys } = {})
   const app = new Hono<AppEnv>()
 
   app.use('*', ownerOnly(options.keysOf))
+  app.use('*', ownPagesOnly())
 
   const api = new Hono<AppEnv>()
   api.get('/health', (c) => c.json({ ok: true } satisfies Health))

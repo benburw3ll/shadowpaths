@@ -22,6 +22,12 @@ test('the five tabs are a bar under the thumb on a phone and a rail at the side 
   await shot(page, 'shell', 'shell')
 })
 
+test('it is dark on a device set to light too', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/taste')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
+})
+
 test('the gallery shows every part, and nothing runs off the side', async ({ page }) => {
   await page.goto('/gallery')
   await expect(page.getByRole('heading', { name: 'Every part' })).toBeVisible()

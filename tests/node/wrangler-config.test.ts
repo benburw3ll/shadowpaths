@@ -8,6 +8,7 @@ interface WranglerConfig {
   assets: { binding: string; run_worker_first: boolean; not_found_handling: string }
   preview_urls: boolean
   triggers?: unknown
+  observability: unknown
   d1_databases: unknown[]
   workflows: unknown[]
 }
@@ -37,6 +38,10 @@ describe('wrangler.jsonc', () => {
 
   it('keeps version addresses off', () => {
     expect(config.preview_urls).toBe(false)
+  })
+
+  it('keeps the log lines of the Worker and none of the host for each request', () => {
+    expect(config.observability).toEqual({ enabled: true, logs: { enabled: true, invocation_logs: false } })
   })
 
   it('has no scheduled trigger', () => {

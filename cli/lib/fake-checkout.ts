@@ -24,7 +24,7 @@ export interface FakeCheckout {
   close: () => void
 }
 
-/** One commit on `main`, `dist/` ignored, and the private folder set but empty. */
+/** One commit on `main`, level with an `origin` beside it, `dist/` ignored, and the private folder set but empty. */
 export function fakeCheckout(): FakeCheckout {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sp-checkout-')))
   const root = join(base, 'checkout')
@@ -37,6 +37,8 @@ export function fakeCheckout(): FakeCheckout {
   writeFileSync(join(root, 'wrangler.jsonc'), '{ "name": "shadowpaths" }\n')
   git('add', '.')
   git('commit', '--quiet', '--message', 'start')
+  git('clone', '--quiet', '--bare', root, join(base, 'origin.git'))
+  git('remote', 'add', 'origin', join(base, 'origin.git'))
   git('config', '--local', 'shadowpaths.private-dir', privateDir)
   const real = runnerFor(root)
   return {

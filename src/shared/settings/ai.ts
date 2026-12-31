@@ -48,12 +48,14 @@ export const aiSettings = defineSettings('ai', {
     ['atlasobscura.com', 'roadsideamerica.com', 'alltrails.com', 'geocaching.com', 'waymarking.com', 'traillink.com', 'abandonedrails.com', 'onlyinyourstate.com'],
     'Sites a dig may not read.',
   ),
+  // From https://platform.claude.com/docs/en/about-claude/pricing. Nothing here asks for a cache, so
+  // none should be written; if one is, the dearer of its two prices ($5 and $8) counts.
   'ai.prices': setting(
     AiPrices,
     {
-      read_on: '2026-12-30',
+      read_on: '2026-12-31',
       models: {
-        'claude-opus-5-6': { input_per_mtok_usd: 4, output_per_mtok_usd: 20, cache_read_per_mtok_usd: 0.2, web_search_per_1000_usd: 10 },
+        'claude-opus-5-6': { input_per_mtok_usd: 4, output_per_mtok_usd: 20, cache_read_per_mtok_usd: 0.2, cache_write_per_mtok_usd: 8, web_search_per_1000_usd: 10 },
       },
     },
     'What each model costs, and the day the price list was read.',

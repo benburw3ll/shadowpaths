@@ -1,0 +1,13 @@
+{
+  "format": "shadowpaths-seed",
+  "version": 1,
+  "records": [
+    { "ref": "1", "name": "Testbury Quarry Pond", "rating": "loved" },
+    { "ref": "2", "memo": "the walk along the old timber bridge" },
+    { "ref": "3", "name": "Sample Pump House", "walked": "yes", "walked_on": "2024-10-05", "rating": "fine", "summary": "A brick pump house beside a dry canal.", "tags": ["industrial", "canal"], "lat": 30.512, "lon": -39.481 },
+    { "ref": "4", "name": "Mock Schoolhouse" },
+    { "ref": "5", "name": "Example Hidden Falls", "walked": "no", "tags": ["water", "nature"] },
+    { "ref": "6", "name": "Demo Gravel Pit", "walked": "yes", "rating": "never-again" },
+    { "ref": "7", "name": "Fixture Fire Lookout", "walked": "yes" }
+  ]
+}

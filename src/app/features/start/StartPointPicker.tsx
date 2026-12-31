@@ -203,7 +203,7 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
       <MapView
         label={copy.mapLabel}
         size="tall"
-        pins={point ? [{ id: 'chosen', kind: 'start', lat: point.lat, lon: point.lon, label: match ? streetOf(match.address) : (label ?? copy.droppedPin) }] : []}
+        pins={point?.close ? [{ id: 'chosen', kind: 'start', lat: point.lat, lon: point.lon, label: match ? streetOf(match.address) : (label ?? copy.droppedPin) }] : []}
         onDrop={drop}
       />
       {nameField}

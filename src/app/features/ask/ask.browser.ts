@@ -1,6 +1,6 @@
 // The ask as the owner makes it: with a thumb and nothing typed, its cards, and the same picks
 // again with no signal.
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator } from '@playwright/test'
 import type { AskAnswer, AskFormAnswer, ShownPlace, StoredAsk } from '../../../shared/contracts/ask.ts'
 import { answer, builtUrl, expect, shot, test } from '../../../../tests/browser/harness.ts'
 
@@ -152,6 +152,10 @@ test('with no signal the last picks and the chosen place still open, and a new a
   await expect(page.getByText(/^Saved /)).toBeVisible()
   await expect(page.getByRole('article', { name: first.name })).toHaveCount(0)
   await expect(page.getByRole('article', { name: second.name }).getByRole('link', { name: 'Navigate to parking' })).toHaveAttribute('href', new RegExp(second.spot.lat.toFixed(5)))
+  // The note about the signal lies above the title, not over it.
+  const box = async (locator: Locator) => (await locator.boundingBox())!
+  const signal = await box(page.getByText('No signal', { exact: true }))
+  expect((await box(page.getByRole('heading', { level: 1 }))).y).toBeGreaterThanOrEqual(signal.y + signal.height)
   await shot(page, where, 'no-signal')
 
   await page.getByRole('link', { name: new RegExp(first.name) }).click()

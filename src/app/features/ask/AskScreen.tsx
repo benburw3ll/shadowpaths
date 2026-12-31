@@ -46,12 +46,7 @@ export function AskScreen() {
   if (noForm && params.has('chosen')) return <ChosenView checking={checking} />
   if (noForm && !noSignal && params.has('picks')) return <PicksView checking={checking} />
   if (noForm && noSignal && last.isFetched) {
-    return (
-      // Room for the shell's "No signal", which lies over the top of the screen.
-      <div className="pt-11 desk:pt-0">
-        <PicksView offline checking={checking} onRetry={() => void Promise.all([form.refetch(), points.refetch()])} />
-      </div>
-    )
+    return <PicksView offline checking={checking} onRetry={() => void Promise.all([form.refetch(), points.refetch()])} />
   }
   if (noForm) {
     const failed = form.error ?? points.error

@@ -57,7 +57,8 @@ export function Shell({ features }: { features: Feature[] }) {
             {uiCopy.noSignalShort}
           </div>
         )}
-        <main key={pathname} data-focus={focus || undefined} className="min-h-dvh pb-[calc(var(--tabs-room)+1.5rem)] desk:pb-16 desk:pl-[var(--rail-room)]">
+        {/* On a phone the note above needs room, or it lies over the screen's title. */}
+        <main key={pathname} data-focus={focus || undefined} className={`min-h-dvh pb-[calc(var(--tabs-room)+1.5rem)] desk:pb-16 desk:pl-[var(--rail-room)] ${online ? '' : 'pt-11 desk:pt-0'}`}>
           {home === 'open' && <Outlet />}
           {home === 'missing' && <SetHome />}
         </main>

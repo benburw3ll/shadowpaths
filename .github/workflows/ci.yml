@@ -47,7 +47,7 @@ jobs:
         with:
           # Its own folder per runner: several self-hosted runners share one home directory.
           dest: ${{ runner.tool_cache }}/setup-pnpm
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           # GitHub's runners cache between runs; never a cache on the owner's runners (the kept

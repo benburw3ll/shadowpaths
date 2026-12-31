@@ -10,13 +10,17 @@ import { registerServiceWorker } from './sw/register.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Asked for even when the browser says it is offline: the request fails at once, and the screen
+    // says so. Left to wait, a screen would load for ever, and a save would send itself later on.
     queries: {
+      networkMode: 'always',
+      refetchOnReconnect: true,
       // Asking again does not fix a refusal, an ended sign-in or no signal.
       retry: (count, error) => !(error instanceof ApiFailure) && count < 2,
       refetchOnWindowFocus: false,
       staleTime: 30_000,
     },
-    mutations: { retry: false },
+    mutations: { networkMode: 'always', retry: false },
   },
 })
 

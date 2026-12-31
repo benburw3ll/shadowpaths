@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CommandError, type CommandIo, defineCommand } from '../lib/command.ts'
 import { APP_NAME, type Deployment, readDeployment, withoutIds } from '../lib/deployment.ts'
-import { openWorkDir, privateDir } from '../lib/private-dir.ts'
+import { openWorkDir, privateDir, removeAtEnd } from '../lib/private-dir.ts'
 
 export const command = defineCommand({
   about: 'Put the app live: the gate, the hosted migrations, then the Worker.',
@@ -15,7 +15,7 @@ export const command = defineCommand({
     const dir = await privateDir(io)
     const deployment = readDeployment(dir)
 
-    io.out('1/7 The checkout is clean and on main.')
+    io.out('1/7 The checkout is clean, on main and level with GitHub.')
     await checkTree(io)
 
     io.out('2/7 The gate: pnpm check.')
@@ -23,9 +23,12 @@ export const command = defineCommand({
     if (gate.code !== 0) throw new CommandError('The gate failed, so nothing was changed and nothing was deployed.')
 
     io.out('3/7 The deployment ids joined to the built config.')
-    const config = joinConfig(io.root, deployment)
+    const config = join(io.root, 'dist', APP_NAME, 'wrangler.deploy.json')
+    // Ctrl+C ends the run without the `finally` below.
+    removeAtEnd(config)
     const work = openWorkDir(dir)
     try {
+      joinConfig(io.root, deployment, config)
       const restorePoint = new Date().toISOString()
       io.out(`4/7 The restore point is ${restorePoint} (docs/deploy.md says how to go back to it).`)
 
@@ -56,12 +59,15 @@ async function checkTree(io: CommandIo): Promise<void> {
   if (status.stdout.trim() !== '') throw new CommandError('There are changes that are not committed. Only what is merged is deployed.')
   const branch = await io.run('git', ['rev-parse', '--abbrev-ref', 'HEAD'])
   if (branch.stdout.trim() !== 'main') throw new CommandError('This checkout is not on main. Only main is deployed.')
+  const fetched = await io.run('git', ['fetch', '--quiet', 'origin', 'main'])
+  if (fetched.code !== 0) throw new CommandError('GitHub could not be asked what main is now, so nothing was deployed.')
+  const [here, there] = [await io.run('git', ['rev-parse', 'HEAD']), await io.run('git', ['rev-parse', 'origin/main'])]
+  if (here.code !== 0 || there.code !== 0 || here.stdout.trim() !== there.stdout.trim()) throw new CommandError('This main is not the main on GitHub. Run `git pull --ff-only`, then deploy again.')
 }
 
 /** Writes the built config with the ids in it, beside the built one: `dist/` is ignored by git. */
-function joinConfig(root: string, deployment: Deployment): string {
-  const folder = join(root, 'dist', APP_NAME)
-  const built = join(folder, 'wrangler.json')
+function joinConfig(root: string, deployment: Deployment, file: string): void {
+  const built = join(root, 'dist', APP_NAME, 'wrangler.json')
   if (!existsSync(built)) throw new CommandError('The gate left no built Worker in dist/.')
   const config = JSON.parse(readFileSync(built, 'utf8')) as { d1_databases?: { binding: string }[] }
   const databases = config.d1_databases ?? []
@@ -72,9 +78,7 @@ function joinConfig(root: string, deployment: Deployment): string {
     account_id: deployment.account_id,
     d1_databases: databases.map((database) => (database.binding === 'DB' ? { ...database, database_id: deployment.database_id } : database)),
   }
-  const file = join(folder, 'wrangler.deploy.json')
   writeFileSync(file, JSON.stringify(joined))
-  return file
 }
 
 function failed(what: string, result: { stdout: string; stderr: string }, deployment: Deployment): CommandError {

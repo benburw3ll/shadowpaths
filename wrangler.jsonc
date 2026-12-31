@@ -36,8 +36,14 @@
       "class_name": "DigWorkflow"
     }
   ],
+  // The Worker's own log lines are kept (src/worker/lib/log.ts). The host's line for each request is
+  // not: it holds the address asked for and the headers.
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
   }
   // Nothing runs on a schedule: there is no "triggers" entry, and a test proves it.
 }

@@ -56,7 +56,7 @@ node cli/index.ts deploy
 
 It runs seven steps, and the first that fails stops it:
 
-1. The checkout is clean and on `main`.
+1. The checkout is clean, on `main` and level with `main` on GitHub.
 2. `pnpm check` passes.
 3. The ids of `deploy.json` are joined to the built config in `dist/`, which git ignores.
 4. It prints the time in UTC. **That is the restore point: keep it until the new version has proved itself.**

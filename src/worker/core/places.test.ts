@@ -96,6 +96,29 @@ describe('the moves between states', () => {
     expect(await placeRow(POND)).toMatchObject({ state: 'retired', retired_reason: 'gone' })
   })
 
+  it('leaves a row for a retirement, with the walk it came from, and for bringing the place back', async () => {
+    const card = { source: 'card', checked_at: AT, evidence_note: fixtureId('walk', 1) }
+    await changePlace(env.DB, POND, AT, (d) => retire(d, 'never-again', card))
+    await changePlace(env.DB, POND, LATER, (d) => bringBack(d, LATER))
+    expect(await rowsOf("SELECT value, source, evidence_note, checked_at FROM checks WHERE place_id = ? AND fact = 'state' ORDER BY checked_at", POND)).toEqual([
+      { value: 'retired', ...card },
+      { value: 'checked', source: 'owner', evidence_note: 'brought back by the owner', checked_at: LATER },
+    ])
+  })
+
+  it('asks for the way on foot again when the pin moves, but not when it is nudged', async () => {
+    const { lat, lon } = await placeRow(POND)
+    const moveTo = (metres: number) => changePlace(env.DB, POND, LATER, (d) => setFact(d, { fact: 'location', value: { lat: lat! + metres / 111_195, lon: lon! }, source: 'owner', checked_at: LATER }))
+    expect((await moveTo(140))?.place.state).toBe('checked')
+    // Back past the old point: 300 metres from where the pin is now.
+    const moved = await moveTo(-160)
+    expect(moved?.place.state).toBe('candidate')
+    expect(moved?.spots.map((spot) => [spot.reach, spot.walk_to_place_m])).toEqual(moved?.spots.map(() => ['unknown', null]))
+    expect(await rowsOf("SELECT parking_spot_id, value, source FROM checks WHERE place_id = ? AND fact = 'reach' AND checked_at = ?", POND, LATER)).toEqual(
+      moved?.spots.map((spot) => ({ parking_spot_id: spot.id, value: 'unknown', source: 'owner' })),
+    )
+  })
+
   it('takes a name with no place from the seed and the owner alone, and never a place with no name', () => {
     expect(() => createPlace({ name: 'Test Footbridge', source: 'dig', at: AT })).toThrow(PlaceRuleError)
     expect(() => createPlace({ name: '  ', source: 'owner', at: AT })).toThrow(PlaceRuleError)

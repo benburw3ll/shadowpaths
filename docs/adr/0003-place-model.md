@@ -126,7 +126,7 @@ One row is one pin where the car goes. A spot belongs to one place; a lot that s
 | `id` | TEXT, primary key | |
 | `place_id` | TEXT, not null | |
 | `parking_spot_id` | TEXT | Set when the fact is about one spot |
-| `fact` | TEXT, not null | `location`, `parking`, `reach`, `access`, `dogs`, `walk-m` or `isolated` |
+| `fact` | TEXT, not null | `location`, `parking`, `reach`, `access`, `dogs`, `walk-m`, `isolated`, or `state` for a retirement and for the owner bringing a place back |
 | `value` | TEXT, not null | What was found, in the same words the column uses |
 | `source` | TEXT, not null | The source key |
 | `evidence_url` | TEXT | The page or record that says so |

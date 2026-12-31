@@ -62,15 +62,28 @@ let watching = false
 function watchForTheEnd(): void {
   if (watching) return
   watching = true
-  process.on('exit', () => open.forEach(remove))
+  process.on('exit', () => {
+    for (const path of open) {
+      try {
+        remove(path)
+      } catch {
+        process.stderr.write(`This could not be deleted. Delete it yourself now: ${path}\n`)
+      }
+    }
+  })
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(130))
+}
+
+/** Has a file or a folder deleted when this run ends, however it ends. Call it before writing it. */
+export function removeAtEnd(path: string): void {
+  watchForTheEnd()
+  open.add(path)
 }
 
 /** A folder for working files inside the private folder. Close it in a `finally`. */
 export function openWorkDir(dir: string): WorkDir {
-  watchForTheEnd()
   const path = mkdtempSync(join(dir, 'work-'))
-  open.add(path)
+  removeAtEnd(path)
   return {
     path,
     close: () => {

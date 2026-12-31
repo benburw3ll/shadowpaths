@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mayKeep, networkFirst, planFor } from './strategy.ts'
+import { mayKeep, networkFirst, planFor, whyNotKept } from './strategy.ts'
 
 const origin = 'https://app.test'
 const files = new Set(['/', '/assets/app.js'])
@@ -42,6 +42,29 @@ describe('a page load', () => {
     await vi.advanceTimersByTimeAsync(6000)
     expect(await (await answer).text()).toBe('kept')
     vi.useRealTimers()
+  })
+})
+
+describe('what may be kept while a new version goes up', () => {
+  const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+  const script = () => new Response('run()', { headers: { 'content-type': 'text/javascript' } })
+  const page = (file: string) => html(`<link rel="icon" href="/icons/icon.svg"><script type="module" src="${file}"></script>`)
+
+  it('keeps a script, and the page that asks for it', async () => {
+    const answer = page('/assets/app.js')
+    expect(await whyNotKept('/', answer, files)).toBeUndefined()
+    expect(answer.bodyUsed, 'the answer can still be kept').toBe(false)
+    expect(await whyNotKept('/assets/app.js', script(), files)).toBeUndefined()
+  })
+
+  it('refuses the page in place of a script that is gone, and the reverse', async () => {
+    expect(await whyNotKept('/assets/app.js', page('/assets/app.js'), files)).toBe('A file of the app is not there.')
+    expect(await whyNotKept('/', script(), files)).toBe('The page is not a page.')
+  })
+
+  it('refuses the page of another build, and a page that is not the app', async () => {
+    expect(await whyNotKept('/', page('/assets/newer.js'), files)).toBe('The page is from another build.')
+    expect(await whyNotKept('/', html('<h1>Sign in</h1>'), files)).toBe('The page is from another build.')
   })
 })
 

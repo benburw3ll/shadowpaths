@@ -50,6 +50,25 @@ export async function networkFirst(load: () => Promise<Response>, kept: () => Pr
   }
 }
 
+/** The page of the app, as the list of files names it. */
+export const PAGE = '/'
+
+/**
+ * Why an answer may not be kept as the file at `path`, or nothing when it may.
+ *
+ * The app answers any path it has no file for with its page, and a 200. So while a new version goes
+ * up, a script of the old one can come back as the page: kept, it would leave the app blank, with a
+ * signal too. And the page of the new one would ask for scripts this version does not hold.
+ */
+export async function whyNotKept(path: string, response: Response, files: ReadonlySet<string>): Promise<string | undefined> {
+  if (!mayKeep(response)) return 'A file of the app did not load.'
+  const isPage = (response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html')
+  if (isPage !== (path === PAGE)) return isPage ? 'A file of the app is not there.' : 'The page is not a page.'
+  if (!isPage) return undefined
+  const built = (await response.clone().text()).match(/\/assets\/[^"'\s?#<>]+/g) ?? []
+  return built.length > 0 && built.every((file) => files.has(file)) ? undefined : 'The page is from another build.'
+}
+
 /**
  * Whether an answer may be kept as one of the app's files. A redirect or a refusal means the
  * sign-in has ended, and keeping it would put the wrong page in the app's place for good.

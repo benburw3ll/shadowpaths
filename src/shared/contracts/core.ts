@@ -73,8 +73,8 @@ export const REACH_VALUES = ['adjacent', 'routed', 'confirmed', 'unknown'] as co
 export const Reach = z.enum(REACH_VALUES)
 export type Reach = z.infer<typeof Reach>
 
-/** The facts a `checks` row can be about. */
-export const CHECK_FACTS = ['location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated'] as const
+/** The facts a `checks` row can be about. `state` is a retirement, or the owner bringing a place back. */
+export const CHECK_FACTS = ['location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated', 'state'] as const
 export const CheckFact = z.enum(CHECK_FACTS)
 export type CheckFact = z.infer<typeof CheckFact>
 

@@ -138,7 +138,7 @@ CREATE TABLE `checks` (
 	`checked_at` text NOT NULL,
 	FOREIGN KEY (`place_id`) REFERENCES `places`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`parking_spot_id`) REFERENCES `parking_spots`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "checks_fact_check" CHECK("checks"."fact" IN ('location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated'))
+	CONSTRAINT "checks_fact_check" CHECK("checks"."fact" IN ('location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated', 'state'))
 );
 --> statement-breakpoint
 CREATE INDEX `checks_place_idx` ON `checks` (`place_id`,`fact`,`checked_at`);--> statement-breakpoint

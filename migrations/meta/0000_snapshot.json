@@ -954,7 +954,7 @@
       "checkConstraints": {
         "checks_fact_check": {
           "name": "checks_fact_check",
-          "value": "\"checks\".\"fact\" IN ('location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated')"
+          "value": "\"checks\".\"fact\" IN ('location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated', 'state')"
         }
       }
     },

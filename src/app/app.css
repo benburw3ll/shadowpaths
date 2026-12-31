@@ -4,8 +4,8 @@
  * soft light falls on them, and every panel is a sheet of blue glass above. Screens are built from
  * the parts in src/app/ui/, never from a colour or a size of their own.
  *
- * Dark is the look. A device set to light gets the same glass in daylight; `data-theme="dark"` on
- * <html> keeps it dark whatever the device says.
+ * Dark is the look, and index.html sets it for every device: `data-theme="dark"` on <html>. Without
+ * that, a device set to light gets the same glass in daylight.
  */
 @import 'tailwindcss';
 

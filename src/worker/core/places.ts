@@ -27,6 +27,7 @@ import {
   sourceRank,
 } from '../../shared/contracts/core.ts'
 import { newId } from '../../shared/ids.ts'
+import { distanceM } from './geo.ts'
 import { isUsableSpot } from './pickable.ts'
 import { type Db, type RowOf, type Write, applyWrites, changedColumns, deleteRows, insertRow, updateRow } from './writes.ts'
 
@@ -276,7 +277,7 @@ export function setFact(draft: PlaceDraft, fact: Fact & Evidence): PlaceDraft {
   switch (fact.fact) {
     case 'location':
       // A location is what an unlocated place was missing (decision 9).
-      return withPlace(noted, { lat: fact.value.lat, lon: fact.value.lon, ...(draft.place.state === 'unlocated' ? { state: 'candidate' as const } : {}) }, at)
+      return withPlace(forgetReach(noted, fact.value, fact), { lat: fact.value.lat, lon: fact.value.lon, ...(draft.place.state === 'unlocated' ? { state: 'candidate' as const } : {}) }, at)
     case 'access':
       return withPlace(noted, { access: fact.value, access_source: source, access_checked_at: at }, at)
     case 'dogs':
@@ -303,6 +304,24 @@ export function setFact(draft: PlaceDraft, fact: Fact & Evidence): PlaceDraft {
       )
     }
   }
+}
+
+/** A pin that moves further than this may be across a river or a road from where it was. */
+const SAME_SPOT_M = 150
+
+/**
+ * The way on foot from a parking spot was found for the old pin. When the new one is further off,
+ * no spot is known to reach the place until each is checked again (hard rule 5), the owner's own
+ * `confirmed` ones too.
+ */
+function forgetReach(draft: PlaceDraft, to: LatLon, { source, checked_at }: Evidence): PlaceDraft {
+  const { lat, lon } = draft.place
+  if (lat === null || lon === null || distanceM({ lat, lon }, to) <= SAME_SPOT_M) return draft
+  return draft.spots.reduce(
+    (next, spot) =>
+      withSpot(withCheck(next, { fact: 'reach', source, checked_at, evidence_note: 'the place moved' }, 'unknown', spot.id), spot.id, { reach: 'unknown', walk_to_place_m: null }, checked_at),
+    draft,
+  )
 }
 
 /**
@@ -477,13 +496,14 @@ export function recheckState(draft: PlaceDraft, at: string): PlaceDraft {
 }
 
 /**
- * Retires a place for good. A place already retired keeps its first reason. `private` also sets the
- * access, with its evidence. A duplicate is retired by `mergeInto()`.
+ * Retires a place for good, with a `checks` row that says on whose word (a card's names its walk). A
+ * place already retired keeps its first reason. `private` also sets the access, with its evidence. A
+ * duplicate is retired by `mergeInto()`.
  */
 export function retire(draft: PlaceDraft, reason: Exclude<RetiredReason, 'duplicate'>, by: Evidence): PlaceDraft {
   if (draft.place.state === 'retired') return draft
   const next = reason === 'private' && draft.place.access !== 'private' ? setFact(draft, { fact: 'access', value: 'private', ...by }) : draft
-  return withPlace(next, { state: 'retired', retired_reason: reason }, by.checked_at)
+  return withPlace(withCheck(next, { ...by, fact: 'state' }, 'retired', null), { state: 'retired', retired_reason: reason }, by.checked_at)
 }
 
 /**
@@ -519,14 +539,16 @@ export function mergeInto(from: PlaceDraft, into: PlaceDraft, at: string): { fro
 /**
  * The owner's own undo of a retirement. The place goes back to the state its facts give it. One
  * that was private comes back with its access `unknown` on the owner's word, so nothing but the
- * owner can make it walkable again. Walks that a merge moved stay where they are.
+ * owner can make it walkable again. Walks that a merge moved stay where they are. A `checks` row
+ * holds the state it came back to.
  */
 export function bringBack(draft: PlaceDraft, at: string): PlaceDraft {
   if (draft.place.state !== 'retired') return draft
   let next = draft
   if (draft.place.access === 'private' || draft.place.retired_reason === 'private') next = setFact(next, { fact: 'access', value: 'unknown', source: 'owner', checked_at: at, evidence_note: 'brought back by the owner' })
   next = withPlace(next, { state: next.place.lat === null ? 'unlocated' : 'candidate', retired_reason: null, merged_into_id: null }, at)
-  return recheckState(next, at)
+  next = recheckState(next, at)
+  return withCheck(next, { fact: 'state', source: 'owner', checked_at: at, evidence_note: 'brought back by the owner' }, next.place.state, null)
 }
 
 // ---------------------------------------------------------------------------------------------

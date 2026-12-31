@@ -27,6 +27,35 @@ describe('the chain', () => {
     expect(ApiErrorBody.safeParse(await response.json()).success).toBe(true)
   })
 
+  it('lets no answer of the API be kept, an error neither', async () => {
+    const home = { id: 'sample-home-01', label: 'Home', lat: 30.5, lon: -39.5, address_text: null }
+    const answers = [
+      await call('/api/v1/health'),
+      await call('/api/v1/start/points'),
+      await call('/api/v1/start/home', { method: 'PUT', json: { ...home, lat: 'north' } }),
+      await call('/api/v1/no-such-thing'),
+      await call('/api/v2/health'),
+    ]
+    expect(answers.map((response) => response.status)).toEqual([200, 200, 400, 404, 404])
+    for (const response of answers) expect(response.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it("takes a write from the app's own pages and from no other site", async () => {
+    const send = (method: string, from?: string) => call('/api/v1/no-such-thing', { method, headers: from === undefined ? {} : { 'Sec-Fetch-Site': from } })
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      for (const from of ['cross-site', 'same-site', 'none']) {
+        const response = await send(method, from)
+        expect(response.status, `${method} ${from}`).toBe(422)
+        expect(ApiErrorBody.parse(await response.json()).code).toBe('refused')
+      }
+      // Past the check, there is no such route.
+      expect((await send(method, 'same-origin')).status, method).toBe(404)
+      expect((await send(method)).status, method).toBe(404)
+    }
+    // A link to the app from anywhere still opens it.
+    expect((await call('/', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(200)
+  })
+
   it('hands every other path to the static files', async () => {
     for (const path of ['/', '/walks', '/assets/app.js']) {
       const response = await call(path)

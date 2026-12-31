@@ -20,10 +20,7 @@ export interface PinDropProps {
   ask?: string
 }
 
-/**
- * A pin that does not count yet is not drawn: the map moves to it and asks for the same spot again,
- * and a pin standing there would take that tap.
- */
+/** A pin that does not count yet is not drawn: the map moves to it and asks for the same spot again. */
 export function PinDrop({ label, kind = 'place', mapLabel, pin, onPin, others = [], ask = copy.tapMap }: PinDropProps) {
   return (
     <div className="flex flex-col gap-3">

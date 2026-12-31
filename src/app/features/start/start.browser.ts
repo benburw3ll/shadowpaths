@@ -145,6 +145,41 @@ test.describe('the picker', () => {
     expect(sent.lon).toBeLessThan(match.lon)
   })
 
+  test('a tap on the same spot, or on the pin that is there, still reaches the map', async ({ page, problems }) => {
+    await page.goto('/settings/home')
+    await page.getByRole('button', { name: 'Drop a pin instead' }).click()
+    const map = page.locator('.map')
+    const pin = page.locator('[data-pin=start] button')
+    // The map comes to the spot that was tapped, so that spot is in the middle from then on.
+    for (const said of ['Nearer. Tap the spot again.', 'Nearer. Tap the spot again.', 'Got it. Tap again to move the pin.']) {
+      await page.waitForTimeout(700)
+      const box = (await map.boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expect(page.getByText(said)).toBeVisible()
+      await expect(pin).toHaveCount(said.startsWith('Got it') ? 1 : 0)
+    }
+
+    await page.waitForTimeout(700)
+    const before = (await pin.boundingBox())!
+    await page.mouse.click(before.x + before.width / 2, before.y + 20)
+    await expect.poll(async () => (await pin.boundingBox())!.y).toBeLessThan(before.y - 10)
+    await sentHome(page, problems)
+  })
+
+  test('with keys alone a pin is dropped, and pressing it moves nothing', async ({ page }) => {
+    await closeIn(page)
+    await page.goto('/settings/home')
+    await page.getByRole('button', { name: 'Drop a pin instead' }).press('Enter')
+    await expect(page.locator('.map[aria-busy=true]')).toHaveCount(0)
+    await page.locator('.map canvas').press('Enter')
+    const pin = page.locator('[data-pin=start] button')
+    const there = await pin.boundingBox()
+    await pin.press('Enter')
+    await expect(pin).toHaveAttribute('aria-expanded', 'false')
+    await page.waitForTimeout(300)
+    expect(await pin.boundingBox()).toEqual(there)
+  })
+
   test('an answer that comes late does not take the place of a dropped pin', async ({ page, problems }) => {
     await closeIn(page)
     let reply = () => {}

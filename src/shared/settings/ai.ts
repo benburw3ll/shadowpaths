@@ -40,8 +40,8 @@ export const aiSettings = defineSettings('ai', {
   'ai.dig_effort': setting(z.enum(['low', 'medium', 'high']), 'medium', 'The effort the request asks for.'),
   'ai.dig_max_searches': setting(z.number().int().min(0).max(20), 6, 'The ceiling on web searches in one dig.'),
   'ai.dig_max_fetches': setting(z.number().int().min(0).max(20), 6, 'The ceiling on pages fetched in one dig.'),
-  // Past 12 a dig could make more than the 50 outside calls the free plan gives it.
-  'ai.dig_max_finds': setting(z.number().int().min(1).max(12), 8, 'The most finds one dig may return.'),
+  // Past 10 a dig could make more than the 50 outside calls the free plan gives it.
+  'ai.dig_max_finds': setting(z.number().int().min(1).max(10), 8, 'The most finds one dig may return.'),
   'ai.dig_max_continues': setting(z.number().int().min(0).max(5), 2, 'How many times a paused turn is continued.'),
   'ai.dig_timeout_min': setting(z.number().int().min(1).max(120), 15, 'A dig not finished in this many minutes is marked failed.'),
   'ai.dig_region_grid_deg': setting(z.number().min(0.1).max(2), 0.5, "The rough region's edges are pushed outward to the next multiple of this many degrees."),

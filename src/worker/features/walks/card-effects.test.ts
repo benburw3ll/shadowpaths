@@ -180,6 +180,24 @@ describe('putting an answer right', () => {
     await remove(other)
     expect((await look(MILL, spot)).spot.state).toBe('ok')
   })
+
+  it.each([
+    ['the answer is changed', (id: string, spot: string) => log(id, MILL, spot, { access_problem: false })],
+    ['the walk is removed', (id: string) => remove(id)],
+  ])('never loosens what a dig read when %s', async (_how, takeBack) => {
+    const [id, spot] = [newId(), await spotOf(MILL)]
+    // A dig reads that the place is only to look at. A check then finds the land open, which changes nothing.
+    await changePlace(env.DB, MILL, '2026-12-10T12:00:00.000Z', [
+      (draft) => setFact(draft, { fact: 'access', value: 'view-only', source: 'dig', checked_at: '2026-12-10T12:00:00.000Z' }),
+      (draft) => setFact(draft, { fact: 'access', value: 'walkable', source: 'padus', checked_at: '2026-12-11T12:00:00.000Z' }),
+    ])
+    const read = { access: 'view-only', access_source: 'dig', pickable: 0 }
+    expect((await look(MILL, spot)).place).toMatchObject(read)
+    await log(id, MILL, spot, { access_problem: true })
+    expect((await look(MILL, spot)).place).toMatchObject({ access: 'unknown', access_source: 'card' })
+    await takeBack(id, spot)
+    expect((await look(MILL, spot)).place).toMatchObject(read)
+  })
 })
 
 describe('the way in, once it is in doubt', () => {

@@ -58,15 +58,32 @@ export const REAL: CheckDeps = { assess: assessPlaces, drive: driveMinutesFor, a
 
 export type CheckCounts = Record<DigFindOutcome, number>
 
-/** What the map, the land records and the roads said of a dig's finds. Plain data: a step of the job keeps it. */
-export interface Looked {
+/** What an outside service was asked. Plain data: a step of the job keeps it. */
+interface Answered {
+  /** It did not answer. The job waits and asks again before it gives up on the finds. */
+  unread: boolean
+}
+
+/** What the map and the land records said of a few finds. */
+export interface LookedAt extends Answered {
+  assessed: Assessment[]
+  /** Other finds still wait for their look. */
+  more: boolean
+}
+
+/** All that was seen of a dig's finds. */
+export interface Looked extends Answered {
   assessed: Assessment[]
   minutes: DriveMinutes[]
   /** The finds whose claimed spot is known not to be on a motorway or a trunk road. */
   off_fast_roads: string[]
-  /** The map answered for none of them. The job waits and asks again before it gives up on them. */
-  unread: boolean
 }
+
+/**
+ * How many finds are looked at in one step of the job. Reading the map around a find is the most
+ * work a dig does, and the free plan gives each step little time for it.
+ */
+export const FINDS_AT_ONCE = 2
 
 /** Checks 1 and 2 and half of 3, which need no map, for every find in order. */
 function parse(input: CheckInput, settings: Settings): Parsed[] {
@@ -76,14 +93,40 @@ function parse(input: CheckInput, settings: Settings): Parsed[] {
 
 const isStanding = (find: Parsed): find is Standing => find.drop === null
 
-/**
- * Asks every outside service about the finds that still stand, and saves nothing. `before` is what
- * an earlier look saw: what the map answered then is not asked for again, so a dig stays under the
- * 50 outside calls the free plan gives it.
- */
-export async function lookAtFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL, before?: Looked): Promise<Looked> {
+/** The finds that still stand, each with its point on the map. */
+async function standingPoints(env: Env, input: CheckInput): Promise<(AssessPoint & { find: DigFind })[]> {
+  const slugOf = new Map(input.kinds.map((kind) => [kind.label, kind.slug]))
   const standing = parse(input, await loadSettings(env.DB)).filter(isStanding)
-  return look(env, input, standing, pagesRead(input.read), deps, before?.assessed.some((one) => one.checked) ? before.assessed : null)
+  return standing.map(({ id, find }) => ({ ref: id, name: find.name, kind: slugOf.get(find.kind) ?? null, lat: find.lat, lon: find.lon, find }))
+}
+
+/** Asks the map and the land records about the next few finds that still stand, and saves nothing. */
+export async function lookAtFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL, from = 0): Promise<LookedAt> {
+  const all = await standingPoints(env, input)
+  const points = all.slice(from, from + FINDS_AT_ONCE).map(({ find: _, ...point }) => point)
+  const assessed = points.length === 0 ? [] : ((await orNull(() => deps.assess(env, points))) ?? [])
+  return { assessed, more: from + FINDS_AT_ONCE < all.length, unread: points.length > 0 && !assessed.some((one) => one.checked) }
+}
+
+/**
+ * Asks how far the finds that are on the map are, and which roads their claimed spots are on: one
+ * call to each service for all of them together. It saves nothing.
+ */
+export async function drivesToFinds(env: Env, input: CheckInput, assessed: Assessment[], deps: CheckDeps = REAL): Promise<Looked> {
+  const located = (await standingPoints(env, input)).filter(({ ref }) => isLocated(byRef(assessed, ref), input.region))
+  if (located.length === 0) return { assessed, minutes: [], off_fast_roads: [], unread: false }
+  const minutes = await orNull(() => deps.drive(env, input.ask.start_point_id, located.map(({ ref, lat, lon }) => ({ ref, lat, lon }))))
+  // Without its drive time no find can be checked, so nothing else is asked.
+  if (minutes === null) return { assessed, minutes: [], off_fast_roads: [], unread: true }
+
+  const wasRead = pagesRead(input.read)
+  const claimed = located.flatMap(({ ref, find }) => {
+    const spot = claimedSpot(find, wasRead)
+    return spot === null ? [] : [{ ref, lat: spot.lat, lon: spot.lon }]
+  })
+  const roads = claimed.length === 0 ? null : await orNull(() => deps.around(env, claimed, ON_ROAD_M))
+  // With no answer from the map nobody knows what road it is on, and the spot is not kept.
+  return { assessed, minutes, off_fast_roads: roads === null ? [] : claimed.filter((spot) => !onFastRoad(spot, roads)).map(({ ref }) => ref), unread: false }
 }
 
 /**
@@ -107,7 +150,13 @@ export async function saveFinds(env: Env, input: CheckInput, looked: Looked): Pr
 
 /** The nine checks from end to end. */
 export async function checkFinds(env: Env, input: CheckInput, deps: CheckDeps = REAL): Promise<CheckCounts> {
-  return saveFinds(env, input, await lookAtFinds(env, input, deps))
+  const assessed: Assessment[] = []
+  for (let from = 0, more = true; more; from += FINDS_AT_ONCE) {
+    const looked = await lookAtFinds(env, input, deps, from)
+    assessed.push(...looked.assessed)
+    more = looked.more
+  }
+  return saveFinds(env, input, await drivesToFinds(env, input, assessed, deps))
 }
 
 interface Fallen {
@@ -136,31 +185,6 @@ function first(id: string, given: unknown, raw: unknown, input: CheckInput, wasR
 }
 
 type WasRead = ReturnType<typeof pagesRead>
-
-/** Asks the map, the drive times and the roads: one call to each for all the finds together. */
-async function look(env: Env, input: CheckInput, finds: readonly Standing[], wasRead: WasRead, deps: CheckDeps, seen: Assessment[] | null): Promise<Looked> {
-  if (finds.length === 0) return { assessed: [], minutes: [], off_fast_roads: [], unread: false }
-  const slugOf = new Map(input.kinds.map((kind) => [kind.label, kind.slug]))
-  const points = finds.map(({ id, find }) => ({ ref: id, name: find.name, kind: slugOf.get(find.kind) ?? null, lat: find.lat, lon: find.lon }))
-  const assessed = seen ?? (await orNull(() => deps.assess(env, points))) ?? []
-  const located = points.filter(({ ref }) => isLocated(byRef(assessed, ref), input.region))
-  if (located.length === 0) return { assessed, minutes: [], off_fast_roads: [], unread: !assessed.some((one) => one.checked) }
-
-  const minutes = await orNull(() => deps.drive(env, input.ask.start_point_id, located.map(({ ref, lat, lon }) => ({ ref, lat, lon }))))
-  const claimed = finds.flatMap(({ id, find }) => {
-    const spot = claimedSpot(find, wasRead)
-    return spot !== null && located.some(({ ref }) => ref === id) ? [{ ref: id, lat: spot.lat, lon: spot.lon }] : []
-  })
-  const roads = claimed.length === 0 ? null : await orNull(() => deps.around(env, claimed, ON_ROAD_M))
-  return {
-    assessed,
-    minutes: minutes ?? [],
-    // With no answer from the map nobody knows what road it is on, and the spot is not kept.
-    off_fast_roads: roads === null ? [] : claimed.filter((spot) => !onFastRoad(spot, roads)).map(({ ref }) => ref),
-    // Drive times that did not come are asked for again too: without one a find can't be checked.
-    unread: minutes === null,
-  }
-}
 
 const byRef = <T extends { ref: string }>(all: readonly T[], ref: string): T | undefined => all.find((one) => one.ref === ref)
 

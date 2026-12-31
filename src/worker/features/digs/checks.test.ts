@@ -10,7 +10,7 @@ import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
 import type { RowOf } from '../../core/writes.ts'
 import type { MapFeature } from '../../seams/map-data/index.ts'
-import { type CheckDeps, type CheckInput, checkFinds, lookAtFinds } from './checks.ts'
+import { type CheckDeps, type CheckInput, checkFinds, drivesToFinds, lookAtFinds } from './checks.ts'
 import { SAMPLE_ASK, addDig, setSetting } from './testing.ts'
 
 const RUINS = { slug: 'ruins', label: 'Ruins' }
@@ -69,8 +69,8 @@ describe('a dig over the invented region', () => {
       ['Nowhere Signal Tower', 'dropped', 'no-evidence'],
     ])
     expect(await countPlaces()).toBe(before + 2)
-    // One question to each service for all the finds together.
-    expect([deps.assess, deps.drive, deps.around].map((asked) => asked.mock.calls.length)).toEqual([1, 1, 1])
+    // The three that stand are looked at two at a time. The drives and the roads are one question each.
+    expect([deps.assess, deps.drive, deps.around].map((asked) => asked.mock.calls.length)).toEqual([2, 1, 1])
   })
 
   it('keeps where every fact came from', async () => {
@@ -152,10 +152,10 @@ it('asks the map once when only the drive times did not come', async () => {
   const { input } = await check([])
   const mine = { ...input, finds: [{ id: newId(), raw: PUMP_HOUSE }] }
   const deps = fakes()
-  const looked = await lookAtFinds(env, mine, { ...deps, drive: () => Promise.resolve(null) })
-  expect(looked.unread).toBe(true)
-  expect(await lookAtFinds(env, mine, deps, looked)).toMatchObject({ unread: false, minutes: [{ drive_min: 40 }] })
-  expect(deps.assess).toHaveBeenCalledTimes(1)
+  const { assessed } = await lookAtFinds(env, mine, deps)
+  expect(await drivesToFinds(env, mine, assessed, { ...deps, drive: () => Promise.resolve(null) })).toMatchObject({ unread: true })
+  expect(await drivesToFinds(env, mine, assessed, deps)).toMatchObject({ unread: false, minutes: [{ drive_min: 40 }] })
+  expect([deps.assess, deps.around].map((asked) => asked.mock.calls.length)).toEqual([1, 1])
 })
 
 describe('check 5: a place the list already holds', () => {

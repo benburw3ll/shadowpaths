@@ -1,14 +1,14 @@
 // A dig from the press to its result (docs/adr/0006, decision 9). Each step writes what it came to
 // and the dig's status before the next one starts, so the screen can be left and come back to. The
 // steps are plain functions: `workflow.ts` runs them on Cloudflare, and a test runs them in line.
-import { Ask, type DigStatus } from '../../../shared/contracts/core.ts'
+import { Ask, type Assessment, type DigStatus } from '../../../shared/contracts/core.ts'
 import type { DigFailure, DigRefusal, DigRegion } from '../../../shared/contracts/digs.ts'
 import { newId } from '../../../shared/ids.ts'
 import type { Env } from '../../env.ts'
 import { logLine } from '../../lib/log.ts'
 import { loadSettings } from '../../lib/settings.ts'
 import { findsIn, research } from './answer.ts'
-import { type CheckDeps, type CheckInput, type RawFind, lookAtFinds, saveFinds } from './checks.ts'
+import { type CheckDeps, type CheckInput, FINDS_AT_ONCE, type RawFind, drivesToFinds, lookAtFinds, saveFinds } from './checks.ts'
 import { type CallOptions, PATIENCE_MS, costOfDig } from './model/index.ts'
 import { type Kind, buildDigRequest } from './request.ts'
 
@@ -30,8 +30,7 @@ export interface JobOptions extends Pick<CallOptions, 'client'> {
 const ONCE = { retries: { limit: 0, delay: 0 }, timeout: 150 * MINUTE }
 /** Reading and writing the database can be tried again: nothing is saved twice. */
 const AGAIN = { retries: { limit: 2, delay: 5000 }, timeout: 5 * MINUTE }
-/** How often the map is asked before a dig gives up on finds it can't check, and the wait between. */
-const LOOKS = 2
+/** How long a dig waits, once, for a service that did not answer, before it asks again. */
 const LOOK_WAIT_MS = MINUTE
 
 type Asked = { ok: true; ask: Ask; region: DigRegion; kinds: Kind[]; read: string[]; finds: RawFind[] } | { ok: false; reason: DigFailure | DigRefusal }
@@ -47,12 +46,23 @@ export async function runDig(env: Env, digId: string, steps: Steps, options: Job
 
     const input: CheckInput = { dig_id: digId, ...asked }
     const { deps } = options
-    let looked = await steps.do('look 1', ONCE, () => lookAtFinds(env, input, deps))
-    for (let n = 2; looked.unread && n <= LOOKS; n++) {
-      await steps.sleep(`wait ${n}`, LOOK_WAIT_MS)
-      const before = looked
-      looked = await steps.do(`look ${n}`, ONCE, () => lookAtFinds(env, input, deps, before))
+    // One wait in a whole dig, and only what was not answered is asked again: that keeps a dig to the
+    // 50 outside calls the free plan gives it.
+    let waited = false
+    const patiently = async <T extends { unread: boolean }>(name: string, work: () => Promise<T>): Promise<T> => {
+      const answer = await steps.do(name, ONCE, work)
+      if (!answer.unread || waited) return answer
+      waited = true
+      await steps.sleep('wait', LOOK_WAIT_MS)
+      return steps.do(`${name} again`, ONCE, work)
     }
+    const assessed: Assessment[] = []
+    for (let n = 1, more = true; more; n++) {
+      const few = await patiently(`look ${n}`, () => lookAtFinds(env, input, deps, (n - 1) * FINDS_AT_ONCE))
+      assessed.push(...few.assessed)
+      more = few.more
+    }
+    const looked = await patiently('drives', () => drivesToFinds(env, input, assessed, deps))
     await steps.do('save', AGAIN, async () => {
       // A dig that ran out of time while the map was slow has been shown as failed, and stays so.
       if ((await statusOf(env, digId)) !== 'checking') return

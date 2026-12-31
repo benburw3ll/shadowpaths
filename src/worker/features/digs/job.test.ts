@@ -50,13 +50,23 @@ describe('a dig that goes well', () => {
         return found
       },
     ])
-    expect(seen).toEqual(['ask: checking', 'look 1: checking', 'save: done'])
+    expect(seen).toEqual(['ask: checking', 'look 1: checking', 'look 2: checking', 'drives: checking', 'save: done'])
     expect(client.sent).toHaveLength(1)
     expect(row).toMatchObject({ status: 'done', fail_reason: null, searches: 6, fetches: 4, cost_micro_usd: 900_000 })
     expect(row.started_at && row.finished_at).toBeTruthy()
     expect(JSON.parse(row.region_json)).toMatchObject({ states: ['zz'] })
     const finds = await rowsOf<{ outcome: string }>('SELECT outcome FROM dig_finds WHERE dig_id = ? ORDER BY id', id)
     expect(finds.map((find) => find.outcome)).toEqual(['checked', 'candidate', 'known', 'dropped'])
+  })
+
+  it('looks at two finds in a step, and asks for the drives and the roads once', async () => {
+    const deps = { assess: vi.fn(REAL.assess), drive: vi.fn(REAL.drive), around: vi.fn(REAL.around) }
+    const five = Array.from({ length: 5 }, (_, i) => ({ ...setDigFinds('Ruins')[0]!, name: `Placeholder Pump House ${i}` }))
+    const { seen, row } = await run(await queued(), [{ json: { finds: five }, read: SET_DIG_READ }], { deps })
+    expect(seen).toEqual(['ask: checking', 'look 1: checking', 'look 2: checking', 'look 3: checking', 'drives: checking', 'save: done'])
+    expect(deps.assess.mock.calls.map(([, points]) => points.length)).toEqual([2, 2, 1])
+    expect([deps.drive, deps.around].map((asked) => asked.mock.calls.length)).toEqual([1, 1])
+    expect(row.status).toBe('done')
   })
 
   it('ends well with nothing found', async () => {
@@ -68,7 +78,7 @@ describe('a dig that goes well', () => {
     let asked = 0
     const slow: CheckDeps = { ...REAL, assess: (_env, points) => Promise.resolve(points.map((point) => goodAssessment(point, { checked: ++asked > 3 }))) }
     const { seen, steps, row } = await run(await queued(), [found], { deps: slow })
-    expect(seen).toEqual(['ask: checking', 'look 1: checking', 'look 2: checking', 'save: done'])
+    expect(seen).toEqual(['ask: checking', 'look 1: checking', 'look 1 again: checking', 'look 2: checking', 'drives: checking', 'save: done'])
     expect(steps.sleep).toHaveBeenCalledTimes(1)
     expect(row.status).toBe('done')
   })

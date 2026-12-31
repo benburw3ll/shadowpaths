@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { SAMPLE_HOME } from '../../../../fixtures/sample-county/index.ts'
+import { SAMPLE_HOME, fixtureId, placeId } from '../../../../fixtures/sample-county/index.ts'
 import { call } from '../../../../tests/worker/app.ts'
 import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { DriveBatchAnswer, DriveStatusAnswer } from '../../../shared/contracts/drive.ts'
 import { newId } from '../../../shared/ids.ts'
 import { distanceM, estimateDriveMin } from '../../core/geo.ts'
 import { isUsableSpot } from '../../core/pickable.ts'
+import { changePlace, putSpot } from '../../core/places.ts'
 import { applyWrites } from '../../core/writes.ts'
 import { loadSettings, settingWrite } from '../../lib/settings.ts'
 import { type FakeDriveTime, fakeDriveTime } from '../../seams/drive-time/fake.ts'
@@ -86,6 +87,19 @@ describe('a run of batches', () => {
     const answers = await run({ ...fake, matrix: async (from, to) => (await fake.matrix(from, to)).map((drive, i) => (to[i]!.lat === island!.lat && to[i]!.lon === island!.lon ? null : drive)) })
     expect(answers.at(-1)).toMatchObject({ done: 0, service: 'up' })
     expect((await rows()).filter((row) => row.method === 'estimate').map((row) => row.parking_spot_id)).toContain(island!.id)
+  })
+
+  it('works out a parking spot again when its pin has moved, and only then', async () => {
+    await run(fakeDriveTime())
+    const id = fixtureId('spot', 2, 1)
+    const stored = (await spots()).find((spot) => spot.id === id)!
+    const seenAt = (lat: number) =>
+      changePlace(env.DB, placeId('Testbury Quarry Pond'), now(), (d) => putSpot(d, { lat, lon: stored.lon, kind: 'lot', reach: 'adjacent', source: 'osm', source_ref: 'fixture-2-1', checked_at: now() }))
+    await seenAt(stored.lat)
+    expect((await batch(fakeDriveTime())).done).toBe(0)
+    await seenAt(stored.lat + 0.01)
+    expect((await rows()).map((row) => row.parking_spot_id)).not.toContain(id)
+    expect(await batch(fakeDriveTime())).toEqual({ done: 1, left: 0, service: 'up' })
   })
 
   it('leaves out a spot too far to be in any ask', async () => {

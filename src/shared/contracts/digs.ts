@@ -1,7 +1,7 @@
 // The dig: the shapes its API takes and answers with, shared by the Worker and the app.
 // The stored choices and the types more than one feature uses are in ./core.ts.
 import { z } from 'zod'
-import { AiMode } from './core.ts'
+import { Access, AiMode, Dogs, Lat, Lon, PARKING_KINDS, StateKey } from './core.ts'
 
 // ---------------------------------------------------------------------------------------------
 // The money (docs/adr/0006, decision 5)
@@ -38,3 +38,62 @@ export const DigBudget = z.object({
   refusal: DigRefusal.nullable(),
 })
 export type DigBudget = z.infer<typeof DigBudget>
+
+// ---------------------------------------------------------------------------------------------
+// What a dig brings back (docs/adr/0006, decisions 3 and 4)
+// ---------------------------------------------------------------------------------------------
+
+/** A web address, and nothing a page could run. */
+const PageUrl = z.url({ protocol: /^https?$/ }).max(2000)
+
+export const DigPage = z.object({ url: PageUrl, title: z.string().max(300) })
+export type DigPage = z.infer<typeof DigPage>
+
+/** The parking a find claims. It is the model's word, so on its own it never counts. */
+export const ClaimedParking = z.object({
+  lat: Lat,
+  lon: Lon,
+  kind: z.enum([...PARKING_KINDS, 'unknown']),
+  note: z.string().max(500),
+  page: PageUrl.nullable(),
+})
+export type ClaimedParking = z.infer<typeof ClaimedParking>
+
+/** One find, as the model returns it. Every field is a claim: code checks it before it counts. */
+export const DigFind = z.object({
+  name: z.string().trim().min(1).max(120),
+  what_is_there: z.string().trim().min(1).max(600),
+  /** One of the kinds the request asked for, by its label. */
+  kind: z.string(),
+  lat: Lat,
+  lon: Lon,
+  parking: ClaimedParking.nullable(),
+  access_claim: Access,
+  access_page: PageUrl.nullable(),
+  access_note: z.string().max(500),
+  dogs_claim: Dogs,
+  dogs_page: PageUrl.nullable(),
+  pages: z.array(DigPage).min(1).max(5),
+})
+export type DigFind = z.infer<typeof DigFind>
+
+/**
+ * Why a find is dropped. The first four are ADR 0006's checks 1 to 4. `not-checked`: the map or the
+ * drive time could not be read, and what can't be checked is dropped (hard rule 7). `private`: it
+ * is private land, so it is kept as a retired place and never shown.
+ */
+export const DIG_DROPS = ['bad-shape', 'no-evidence', 'no-location', 'out-of-range', 'not-checked', 'private'] as const
+export const DigDrop = z.enum(DIG_DROPS)
+export type DigDrop = z.infer<typeof DigDrop>
+
+/**
+ * Why a dig that started ended with nothing. `reserve` and `cap` are the ledger's word in the
+ * middle of a dig; the rest is how the model's turn ended.
+ */
+export const DIG_FAILURES = ['model-error', 'timeout', 'max-tokens', 'refusal', 'schema', 'paused', 'bad-answer', 'interrupted'] as const
+export const DigFailure = z.enum(DIG_FAILURES)
+export type DigFailure = z.infer<typeof DigFailure>
+
+/** The rough box a dig sends out, and the states it names. */
+export const DigRegion = z.object({ south: z.number(), west: z.number(), north: z.number(), east: z.number(), states: z.array(StateKey) })
+export type DigRegion = z.infer<typeof DigRegion>

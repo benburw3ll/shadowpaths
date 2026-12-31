@@ -30,6 +30,8 @@ it('changes an `ai.` setting, says what it was, and refuses anything else', { ti
   for (const [args, message] of [
     [['ai.monthly_cap_usd', 'plenty'], 'can not be that'],
     [['ai.monthly_cap_usd', '-1'], 'can not be that'],
+    // One more find than a dig has outside calls for.
+    [['ai.dig_max_finds', '11'], 'can not be that'],
     [['ai.prices', '{"read_on":"2026-12-31","models":{"some-model":{"input_per_mtok_usd":0,"output_per_mtok_usd":0,"web_search_per_1000_usd":0}}}'], 'can not be that'],
     [['ai.monthly_cap_usd'], 'one value'],
     [['ai.monthly_cap_usd', '1', '2'], 'one value'],

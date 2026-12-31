@@ -7,6 +7,12 @@ const FORBIDDEN_PATHS = [
   { pattern: /(^|\/)profile\.local\.json$/, why: 'the owner profile holds personal content' },
   { pattern: /\.(key|pem)$/i, why: 'key files belong in secrets/' },
   { pattern: /(^|\/)\.env(\.(?!example$)[^/]+)?$/, why: 'env files hold secrets' },
+  // docs/adr/0002, decision 6: what a developer's machine and a real walk leave behind.
+  { pattern: /(^|\/)\.dev\.vars(\.(?!example$)[^/]+)?$/, why: 'local Worker variables hold development keys' },
+  { pattern: /(^|\/)\.wrangler\//, why: "Wrangler's local state holds a local database" },
+  { pattern: /\.(sqlite3?|db)(-(wal|shm|journal))?$/i, why: 'a database file is a copy of private data' },
+  { pattern: /^(?!migrations\/[^/]+\.sql$).*\.sql$/i, why: 'SQL belongs in migrations/ only: a dump or an export is private data' },
+  { pattern: /\.(gpx|kml|kmz)$/i, why: 'a track file shows where a real walk went' },
 ]
 
 /** One message per staged path that must never be committed. Paths use git's forward slashes. */

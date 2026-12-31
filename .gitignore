@@ -10,6 +10,24 @@
 *.log
 profile.local.json
 
+# Local Worker variables and Wrangler's own state (docs/adr/0002, decision 6)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+
+# Database files, SQL outside migrations/, and track files from real walks
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.sql
+!/migrations/*.sql
+*.gpx
+*.kml
+*.kmz
+
 # Personal images and documents; force-add a reviewed one with made-up data (`git add -f`)
 *.png
 *.jpg

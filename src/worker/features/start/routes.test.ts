@@ -1,0 +1,97 @@
+import { Hono } from 'hono'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyDatabase, env, rowsOf } from '../../../../tests/worker/db.ts'
+import { StartPoint } from '../../../shared/contracts/core.ts'
+import { LookupAnswer, MapStyleAnswer, type NewStartPoint, StartPointsAnswer } from '../../../shared/contracts/start.ts'
+import { newId } from '../../../shared/ids.ts'
+import { handleError } from '../../lib/errors.ts'
+import { FAKE_OUTAGE } from '../../seams/address-lookup/fake.ts'
+import { fakeMapStyle } from '../../seams/map-style/fake.ts'
+import { settingMapStyle } from '../../seams/map-style/openfreemap.ts'
+import { routes } from './routes.ts'
+
+const app = new Hono().route('/', routes).onError(handleError)
+const send = (method: string, path: string, body?: unknown, bindings: object = env) =>
+  app.request(path, body === undefined ? { method } : { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }, bindings)
+
+const point = (over: Partial<NewStartPoint> = {}): NewStartPoint => ({ id: newId(), label: 'Home', lat: 30.5, lon: -39.5, address_text: '1 Example Street, Sampletown', ...over })
+const points = async () => StartPointsAnswer.parse(await (await send('GET', '/points')).json())
+
+beforeEach(emptyDatabase)
+
+describe('Home', () => {
+  it('is null on a fresh database', async () => {
+    expect(await points()).toEqual({ home: null, others: [] })
+  })
+
+  it('is set from an answer of the lookup, and a move turns the old one off', async () => {
+    const { matches } = LookupAnswer.parse(await (await send('POST', '/lookup', { address: '1 Example Street, Sampletown' })).json())
+    expect(matches).toEqual([{ address: '1 Example Street, Sampletown', lat: 30.5, lon: -39.5 }])
+    const first = point()
+    expect(StartPoint.parse(await (await send('PUT', '/home', first)).json())).toMatchObject({ ...first, kind: 'home', active: true })
+
+    const second = point({ lat: 30.62, lon: -39.31, address_text: null })
+    expect((await send('PUT', '/home', second)).status).toBe(200)
+    expect((await points()).home).toMatchObject({ id: second.id, address_text: null })
+    expect(await rowsOf('SELECT id, active FROM start_points ORDER BY created_at, id')).toEqual([
+      { id: first.id, active: 0 },
+      { id: second.id, active: 1 },
+    ])
+  })
+
+  it('stays where it is when an old write arrives again', async () => {
+    const [first, second] = [point(), point({ lat: 30.62 })]
+    for (const body of [first, second, second, first]) expect((await send('PUT', '/home', body)).status).toBe(200)
+    expect((await points()).home?.id).toBe(second.id)
+    expect(await rowsOf('SELECT id FROM start_points')).toHaveLength(2)
+  })
+})
+
+describe('another start point', () => {
+  it('is added beside Home, once for each id', async () => {
+    const [home, other] = [point(), point({ label: 'The cabin', lat: 30.78 })]
+    await send('PUT', '/home', home)
+    for (const status of [201, 201]) expect((await send('POST', '/points', other)).status).toBe(status)
+    const all = await points()
+    expect(all.home?.id).toBe(home.id)
+    expect(all.others.map((p) => [p.id, p.label, p.kind])).toEqual([[other.id, 'The cabin', 'address']])
+    expect((await send('POST', '/points', home)).status).toBe(409)
+  })
+})
+
+describe('the map style', () => {
+  it('is the plain grid here, and the setting with its credit line when it is real', async () => {
+    expect(MapStyleAnswer.parse(await (await send('GET', '/map-style')).json())).toEqual(await fakeMapStyle().style())
+    const real = await settingMapStyle(env.DB).style()
+    expect(real.style_url).toBe('https://tiles.openfreemap.org/styles/liberty')
+    expect(real.credit.map((c) => c.text).join(' ')).toBe('OpenFreeMap © OpenMapTiles Data from OpenStreetMap')
+  })
+})
+
+describe('a start point stays private', () => {
+  it('is in no address, no log line and no error message', async () => {
+    const lines: string[] = []
+    const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.map(String).join(' '))))
+    const secret = point({ address_text: '1 Example Street, Sampletown' })
+    const answers: Response[] = [
+      await send('POST', '/lookup', { address: FAKE_OUTAGE }),
+      await send('POST', '/lookup', { address: '1 Example Street '.repeat(20) }),
+      await send('PUT', '/home', { ...secret, lat: '30.5 north' }),
+      await send('PUT', '/home', { ...secret, id: '1 Example Street' }),
+      await send('POST', '/points', { ...secret, lon: -3950 }), // box:allow
+    ]
+    // The database refuses: the fault is one nobody foresaw.
+    const prepare = () => {
+      throw new Error('D1_ERROR near "1 Example Street" 30.5 -39.5')
+    }
+    answers.push(await send('PUT', '/home', secret, { ...env, DB: { prepare } }))
+    for (const spy of spies) spy.mockRestore()
+
+    for (const answer of answers) expect(answer.status).toBeGreaterThanOrEqual(400)
+    const said = [...lines, ...(await Promise.all(answers.map((answer) => answer.text())))].join('\n')
+    expect(lines, 'the unforeseen fault is logged, by its kind alone').toHaveLength(1)
+    expect(said).toContain('The address lookup is not answering')
+    expect(said).not.toMatch(/example street|sampletown|30\.5|39\.5/i)
+    for (const { path } of routes.routes) expect(path, 'no route takes a value in its path').not.toContain(':')
+  })
+})

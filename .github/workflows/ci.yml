@@ -54,6 +54,8 @@ jobs:
           # workspace is their cache).
           cache: ${{ !vars.CI_RUNNER && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
+      # The one browser the browser tests use, and the system libraries it needs.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm check
 
   secrets:

@@ -10,6 +10,26 @@ test('forbidden paths are refused, ordinary ones pass', () => {
   assert.deepEqual(forbiddenPaths(['src/app.ts', '.env.example', 'docs/data.md']), [])
 })
 
+test('local state, database files, stray SQL and track files are refused; migrations pass', () => {
+  const refused = [
+    '.dev.vars',
+    '.dev.vars.staging',
+    '.wrangler/state/v3/d1/x.sqlite',
+    'tmp/places.sqlite',
+    'tmp/places.sqlite3',
+    'backup/app.db',
+    'backup/app.sqlite-wal',
+    'export.sql',
+    'migrations/meta/extra.sql',
+    'cli/statements.sql',
+    'walks/monday.gpx',
+    'walks/monday.kml',
+    'walks/monday.kmz',
+  ]
+  assert.deepEqual(forbiddenPaths(refused).length, refused.length)
+  assert.deepEqual(forbiddenPaths(['migrations/0001_first.sql', '.dev.vars.example', 'src/worker/db/schema/places.ts', 'docs/deploy.md']), [])
+})
+
 test('a secret-shaped added line is found, with its file and line, never its text', () => {
   const token = 'gh' + 'p_' + 'a'.repeat(36)
   const diff = ['+++ b/src/config.ts', '@@ -0,0 +7,2 @@', '+const ok = 1', `+const t = '${token}'`].join('\n')

@@ -1,0 +1,11 @@
+{
+  // Code that runs in Node on a developer's machine: the CLI, the config files, the fixtures and
+  // the tests that cut across features. The browser's code has src/app/tsconfig.json, the Worker's
+  // has src/worker/tsconfig.json, and each is checked by `pnpm typecheck`.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["cli", "fixtures", "src/shared", "tests/node", "tests/built", "tests/setup", "*.config.ts"]
+}

@@ -1,24 +1,11 @@
-// pre-commit hook: refuses staged files that must never be committed, secret-shaped strings and
-// personal values in the staged text. Also runs gitleaks when it is installed (CI always runs it).
-import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+// pre-commit hook: refuses staged files that must never be committed, secret-shaped strings,
+// personal values and real place names in the staged text. Also runs gitleaks when it is installed
+// (CI always runs it).
+import { spawnSync } from 'node:child_process'
 import { forbiddenPaths, scanAddedLines } from './lib/guards.mjs'
+import { git, placeTerms, read } from './lib/local.mjs'
 import { nameWords, ownerNameWords, scanFile } from './lib/personal.mjs'
-
-const git = (...args) => {
-  try {
-    return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  } catch {
-    return null
-  }
-}
-const read = (file) => {
-  try {
-    return readFileSync(file, 'utf8')
-  } catch {
-    return null
-  }
-}
+import { NO_LIST_NOTE, describeHit, scanAddedLinesForTerms, termsIn } from './lib/place-terms.mjs'
 
 const staged = (git('diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR') ?? '').split('\0').filter(Boolean)
 const diff = git('diff', '--cached', '-U0', '--no-color', '--no-ext-diff') ?? ''
@@ -32,10 +19,22 @@ const personal = staged.flatMap((f) => {
   return text === null ? [] : scanFile(f, text, names)
 })
 
+// Real place names (docs/adr/0002, decision 5): the staged lines and the staged paths.
+const terms = placeTerms()
+if (terms === null) console.log(`guard-staged: ${NO_LIST_NOTE}`)
+const places =
+  terms === null
+    ? []
+    : [
+        ...scanAddedLinesForTerms(diff, terms).map((f) => describeHit(`${f.file}:${f.line}`, f.listLine)),
+        ...staged.flatMap((f, i) => termsIn(f, terms).map((listLine) => describeHit(`staged path ${i + 1}`, listLine))),
+      ]
+
 const problems = [
   ...forbiddenPaths(staged),
   ...scanAddedLines(diff).map((f) => `${f.file}:${f.line}: possible ${f.kind}`),
   ...personal.map((f) => `${f.file}:${f.line}: personal value (${f.kind})`),
+  ...places,
 ]
 
 const gitleaks = spawnSync('gitleaks', ['git', '--pre-commit', '--staged', '--redact', '--no-banner'], { stdio: 'inherit' })

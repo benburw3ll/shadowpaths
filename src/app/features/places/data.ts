@@ -8,7 +8,7 @@ import { api } from '../../lib/api.ts'
 
 /** What shows places or is worked out from them. Whoever changes a place calls it. */
 export function placesChanged(client: QueryClient): Promise<void> {
-  const reads = new Set(['places', 'seed', 'walks', 'ask', 'taste'])
+  const reads = new Set(['places', 'seed', 'walks', 'drive', 'ask', 'taste'])
   return client.invalidateQueries({ predicate: ({ queryKey }) => reads.has(String(queryKey[0])) })
 }
 

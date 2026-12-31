@@ -10,7 +10,6 @@ import type { RowOf } from '../../core/writes.ts'
 import { type Steps, runDig } from './job.ts'
 import { type FakeAnswer, fakeModelClient } from './model/fake.ts'
 import { ModelCallError } from './model/types.ts'
-import { setDeps } from './set-dig.ts'
 import { SAMPLE_ASK, recordProviderLimit, setSetting } from './testing.ts'
 
 const FINDS = setDigFinds('Ruins')
@@ -36,7 +35,7 @@ afterEach(() => {
 /** Presses the button, runs the job in line and reads the result, then gives the log and the dig's row. */
 async function dig(answers: Parameters<typeof fakeModelClient>[0]) {
   const { id } = DigStarted.parse(await (await call('/api/v1/digs', { method: 'POST', json: { ask: SAMPLE_ASK, ask_id: null } })).json())
-  await runDig(env, id, inLine, { client: fakeModelClient(answers), deps: setDeps(SAMPLE_ASK) })
+  await runDig(env, id, inLine, { client: fakeModelClient(answers) })
   expect((await call(`/api/v1/digs/${id}`)).status).toBe(200)
   const [row] = await rowsOf<RowOf<'digs'>>('SELECT * FROM digs WHERE id = ?', id)
   return { row: row!, events: lines.map((line) => (JSON.parse(line) as { event: string }).event) }

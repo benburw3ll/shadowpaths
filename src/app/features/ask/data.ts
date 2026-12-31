@@ -60,7 +60,7 @@ function useKept<T>(key: DeviceKey, schema: z.ZodType<T>) {
 /** Puts a copy in place of the one there was, on the screen and on the device. False: the device could not keep it. */
 export async function putKept<T>(client: QueryClient, key: DeviceKey, schema: z.ZodType<T>, kept: Kept<T>): Promise<boolean> {
   client.setQueryData<Kept<T>>(keptKey(key), kept)
-  return keepOnDevice(key, schema, kept.value).then(
+  return keepOnDevice(key, schema, kept.value, kept.savedAt).then(
     () => true,
     () => false,
   )

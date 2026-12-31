@@ -9,6 +9,8 @@ describe('why a place is here', () => {
 
   it('is what taste says, or else the part of the ask it answers, and a wildcard says it is one', () => {
     expect(whyLine({ ...place, reasons: [reason] }, ask, () => 'You loved two ruins.')).toBe('You loved two ruins.')
+    // Two reasons are two lines: neither ends with a stop.
+    expect(whyLine({ ...place, reasons: [reason, { key: 'walk:long' } as TasteReason] }, ask, ({ key }) => `Because of ${key}`)).toBe('Because of tag:ruins\nBecause of walk:long')
     // Taste may have no words for a reason.
     expect(whyLine({ ...place, reasons: [reason] }, ask, () => '')).toBe('New to you: ruins, as you asked.')
     expect(whyLine(place, { ...ask, tags: [] })).toBe('New to you, and likely quiet, as you asked.')

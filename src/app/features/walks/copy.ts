@@ -106,7 +106,7 @@ export const copy = {
     'no-spot-left': 'Marked bad. No pick here until there is other parking.',
     'spot-cleared': 'This spot counts again.',
     'way-in-confirmed': 'You walked in from here, so this spot counts now.',
-    'access-unknown': 'No pick here until its access is checked again.',
+    'access-unknown': 'No pick here until you say on its page that you may be there.',
     'access-back': 'Its access is back to what it was.',
     isolated: 'It counts as isolated now.',
     'not-isolated': 'It no longer counts as isolated.',

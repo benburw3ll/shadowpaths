@@ -1,6 +1,7 @@
 // What the device kept is a copy (docs/adr/0007, decision 6). While there is a signal it is checked
 // each time the Ask tab opens: a place that may no longer be shown leaves the device, and one that
-// has been walked since is an already been. With no answer the copy stays as it is.
+// has been walked since is an already been, and no longer the one the owner is going to. With no
+// answer the copy stays as it is.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { AskAnswer, type ShownPlace, type StoredAsk } from '../../../shared/contracts/ask.ts'
@@ -61,6 +62,9 @@ export function useRecheck(online: boolean): boolean {
     if (place === null) {
       void dropKept(client, 'chosen-pick')
       toast({ text: copy.chosenGone(chosen.value.place.name), tone: 'problem' })
+    } else if (place.role === 'already-been' && chosen.value.place.role !== 'already-been') {
+      // Walked since it was chosen. One that was chosen to walk again had this role from the start.
+      void dropKept(client, 'chosen-pick')
     } else if (!same(place, chosen.value.place)) {
       void putKept(client, 'chosen-pick', ChosenPick, { ...chosen, value: { ...chosen.value, place } })
     }

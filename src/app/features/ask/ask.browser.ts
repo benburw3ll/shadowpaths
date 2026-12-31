@@ -3,6 +3,7 @@
 import type { APIRequestContext, Locator } from '@playwright/test'
 import type { AskAnswer, AskFormAnswer, ShownPlace, StoredAsk } from '../../../shared/contracts/ask.ts'
 import { answer, builtUrl, expect, shot, test } from '../../../../tests/browser/harness.ts'
+import { uiCopy } from '../../ui/copy.ts'
 
 const where = 'features/ask'
 const get = async <T>(request: APIRequestContext, path: string): Promise<T> => (await request.get(`/api/v1${path}`)).json()
@@ -96,6 +97,7 @@ test('a card says what is known, what is not, and where the car goes', async ({ 
   const card = (place: ShownPlace) => page.getByRole('article', { name: place.name })
   const [first, second] = shown.picks as [ShownPlace, ShownPlace]
   await expect(card(first).getByText(`about ${first.drive_min} min`)).toBeVisible()
+  for (const place of [...shown.picks, ...shown.wildcards]) await expect(card(place).getByRole('definition').getByText(uiCopy.parkingKinds[place.spot.kind], { exact: true })).toBeVisible()
   await expect(card(first).getByText('Through the gap in the hedge.')).toBeVisible()
   await expect(card(second).getByText('Not known', { exact: true })).toBeVisible()
   await expect(card(second).getByText('Way in')).toHaveCount(0)

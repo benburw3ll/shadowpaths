@@ -8,6 +8,7 @@ import { call } from '../../../../tests/worker/app.ts'
 import { emptyDatabase, env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import type { CheckResult } from '../../../shared/contracts/core.ts'
 import { type PlaceDraft, changePlace, createPlace, putSpot, recheckState, setFact, writesOf } from '../../core/places.ts'
+import { PICKABLE_SQL } from '../../core/pickable.ts'
 import { applyWrites } from '../../core/writes.ts'
 import { settingWrite } from '../../lib/settings.ts'
 import { type FakeDriveTimeOptions, fakeDriveTime } from '../../seams/drive-time/fake.ts'
@@ -68,6 +69,9 @@ describe('checking one place', () => {
     const facts = await rowsOf<{ fact: string; source: string; checked_at: string; evidence_note: string | null }>('SELECT DISTINCT fact, source, checked_at, evidence_note FROM checks WHERE place_id = ? AND checked_at = ?', mill, NOW)
     expect(new Set(facts.map(({ fact }) => fact))).toEqual(new Set(['location', 'parking', 'reach', 'access', 'dogs', 'walk-m', 'isolated']))
     expect(facts.every(({ source, evidence_note }) => source !== '' && evidence_note !== null)).toBe(true)
+    // One row for each fact, and for each spot its two.
+    const counts = await rowsOf<{ fact: string; n: number }>('SELECT fact, count(*) AS n FROM checks WHERE place_id = ? AND checked_at = ? GROUP BY fact', mill, NOW)
+    expect(Object.fromEntries(counts.map(({ fact, n }) => [fact, n]))).toEqual({ location: 1, parking: 2, reach: 2, access: 1, dogs: 1, 'walk-m': 1, isolated: 1 })
     // One question to each service, and one walking check for the one spot that would count.
     expect(calls()).toMatchObject({ map: 1, foot: 1 })
   })
@@ -162,6 +166,23 @@ describe('checking one place', () => {
       { source_ref: 'node/-10', reach: 'unknown' },
       { source_ref: 'node/-11', reach: 'adjacent' },
     ])
+  })
+
+  it('never loosens what a dig read of a place, and lets the owner', async () => {
+    const read = { source: 'dig', checked_at: NOW, evidence_url: 'https://example.com/digs/ruins' }
+    const id = await newPlace('Example Ruins', HERE, 'dig', (draft) => setFact(setFact(draft, { fact: 'access', value: 'view-only', ...read }), { fact: 'dogs', value: 'banned', ...read }))
+    // The map says dogs may come, and then says nothing of them.
+    for (const mill of [ruins({ dog: 'yes' }), ruins()]) {
+      await checkWith(partsWith({ map: [mill, lot(10, [0, 50])], land: [landRound(HERE, 500)] }).parts, env.DB, id, NOW)
+      expect(await placeRow(id)).toMatchObject({ state: 'checked', access: 'view-only', access_source: 'dig', dogs: 'banned', dogs_source: 'dig' })
+      expect(await rowsOf(`SELECT p.id FROM places p WHERE p.id = ? AND ${PICKABLE_SQL}`, id)).toEqual([])
+    }
+    // What the land's record and the map said is still there to read.
+    expect(await rowsOf("SELECT DISTINCT value FROM checks WHERE place_id = ? AND fact IN ('access', 'dogs') AND source <> 'dig' ORDER BY value", id)).toEqual([{ value: 'allowed' }, { value: 'unknown' }, { value: 'walkable' }])
+
+    const owner = { source: 'owner', checked_at: NOW }
+    await changePlace(env.DB, id, NOW, [(draft) => setFact(draft, { fact: 'access', value: 'walkable', ...owner }), (draft) => setFact(draft, { fact: 'dogs', value: 'allowed', ...owner })])
+    expect(await rowsOf(`SELECT p.id FROM places p WHERE p.id = ? AND ${PICKABLE_SQL}`, id)).toEqual([{ id }])
   })
 
   it("never writes over the owner's word", async () => {

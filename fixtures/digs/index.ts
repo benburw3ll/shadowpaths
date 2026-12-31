@@ -1,6 +1,6 @@
 // A set dig over Sample County, which lies in open ocean (docs/adr/0002, decision 4). Tests and
-// `pnpm dev` read it where a deployed Worker asks the model, the map and the land records. Nothing
-// in it is real. It brings back four finds: one that passes every check, one with nowhere to park,
+// `pnpm dev` read it where a deployed Worker asks the model; what the map holds of its finds is in
+// ./places.ts. Nothing in it is real. It brings back four finds: one that passes every check, one with nowhere to park,
 // one the list already holds, and one that no page speaks of.
 import type { AssessPoint, Assessment } from '../../src/shared/contracts/core.ts'
 import type { DigFind } from '../../src/shared/contracts/digs.ts'

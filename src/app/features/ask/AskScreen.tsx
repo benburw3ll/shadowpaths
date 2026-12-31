@@ -101,10 +101,12 @@ function Asking({ form, home, others, checking }: { form: AskFormAnswer; home: S
 
   const make = (what: Ask, replace = false) => run.mutate(what, { onSuccess: () => void navigate('/?picks', { replace }) })
 
-  // A link that asks again: once, as soon as the stored ask is here.
+  // A link that asks again: once, as soon as the stored ask is here and the drives it can count on are
+  // worked out. A dig's find is new, so its spot has none yet and would be left out of its own answer.
+  const drivesReady = drives.ended !== null || status.isError || (status.data?.todo === 0 && !status.isFetching)
   const asked = useRef<string>(null)
   useEffect(() => {
-    if (!stored.data || asked.current === stored.data.id) return
+    if (!stored.data || !drivesReady || asked.current === stored.data.id) return
     asked.current = stored.data.id
     make(today(stored.data.ask), true)
   })

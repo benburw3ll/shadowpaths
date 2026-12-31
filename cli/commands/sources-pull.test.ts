@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { at } from '../../fixtures/check/scene.ts'
 import { itemsAnswer, landPage, listingsPage, zzExtract, zzMap } from '../../fixtures/sources/index.ts'
 import type { SettingKey, SettingValue } from '../../src/shared/settings/index.ts'
-import { retire, writesOf } from '../../src/worker/core/places.ts'
+import { retire, setFact, writesOf } from '../../src/worker/core/places.ts'
 import { EXTRA_SQL, PICKABLE_SQL } from '../../src/worker/core/pickable.ts'
 import type { Write } from '../../src/worker/core/writes.ts'
 import { SEEDED_SETTINGS, SEEDED_TAGS } from '../../src/worker/db/seeded.ts'
@@ -161,6 +161,19 @@ describe('sources-pull osm', () => {
     expect(await run('osm', 'zz')).toContain('2 retired before and left so')
     expect(await place('Example Mill Ruins')).toMatchObject({ state: 'retired', retired_reason: 'never-again' })
     expect(await rows('SELECT 1 FROM places')).toHaveLength(3)
+  })
+
+  it('never loosens what a dig read of a place', TIME, async () => {
+    await run('osm', 'zz')
+    const { id } = await place('Example Mill Ruins')
+    const read = { source: 'dig', checked_at: EARLIER, evidence_url: 'https://example.com/digs/mill' }
+    await withDb(async (db) => {
+      const { draft } = (await KnownPlaces.read(db)).get(id as string)!
+      await db.writeAll(writesOf(setFact(setFact(draft, { fact: 'access', value: 'view-only', ...read }), { fact: 'dogs', value: 'banned', ...read })))
+    })
+    await run('osm', 'zz')
+    expect(await place('Example Mill Ruins')).toMatchObject({ access: 'view-only', access_source: 'dig', dogs: 'banned', dogs_source: 'dig' })
+    expect(await rows(`SELECT p.id FROM places p WHERE p.id = ? AND ${PICKABLE_SQL}`, id)).toEqual([])
   })
 })
 

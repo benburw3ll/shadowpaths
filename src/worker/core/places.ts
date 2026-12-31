@@ -267,7 +267,7 @@ export const LEAST_WALK_M = 200
  * Sets a fact and always adds a `checks` row that says who found it and when.
  *
  * The value in force changes only when the source may change it: a data set never writes over the
- * owner or a card, and a card never writes over a later word of the owner's. When it may not, the
+ * owner or a card, nor loosens what a dig read, and a card never writes over a later word of the owner's. When it may not, the
  * `checks` row is still added, so what the source said can be seen, and the place stays as it was.
  */
 export function setFact(draft: PlaceDraft, fact: Fact & Evidence): PlaceDraft {
@@ -382,11 +382,22 @@ function maySet(draft: PlaceDraft, fact: Fact & Evidence): boolean {
   if (fact.fact === 'access' && draft.place.retired_reason === 'private') return false
   // What the cards found about isolated has a column of its own, which only cards write.
   if (fact.fact === 'isolated' && fact.source === 'card') return true
+  if (!isOwnWord(fact.source) && fact.source !== 'dig' && loosens(draft.place, fact)) return false
   const holder = holderOf(draft, fact.fact)
   if (!isOwnWord(holder.source)) return true
   if (!isOwnWord(fact.source)) return false
   // A card against the owner's own correction: the later of the two is what the owner knows now.
   return holder.source === 'card' || holder.at === null || Date.parse(fact.checked_at) > Date.parse(holder.at)
+}
+
+/**
+ * Whether a data set's fact would undo what a dig read on a page: that dogs are banned, or that the
+ * place is only to look at. No map knows of a sign or a fence, so only the owner, on the place's own
+ * page or by a card, says otherwise (hard rules 5 and 6). Found private, it is private all the same.
+ */
+function loosens(place: PlaceRow, fact: Fact): boolean {
+  if (fact.fact === 'access') return place.access_source === 'dig' && place.access === 'view-only' && fact.value !== 'private'
+  return fact.fact === 'dogs' && place.dogs_source === 'dig' && place.dogs === 'banned'
 }
 
 /** Whose word the value in force is, and since when. */

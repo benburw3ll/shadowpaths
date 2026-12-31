@@ -1,7 +1,9 @@
 // What the dig's screens read and write.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { type Dig, DigAnswer, DigBudget, DigStarted, type NewDig } from '../../../shared/contracts/digs.ts'
 import { api } from '../../lib/api.ts'
+import { placesChanged } from '../places/data.ts'
 
 const budgetKey = ['digs', 'budget'] as const
 
@@ -17,12 +19,19 @@ export function useBudget() {
 
 /** One dig by its id, or the last one as `latest`. While it is under way it is asked for again and again. */
 export function useDig(id: string) {
-  return useQuery({
+  const client = useQueryClient()
+  const dig = useQuery({
     queryKey: ['digs', id],
     queryFn: () => api(DigAnswer, `/digs/${encodeURIComponent(id)}`),
     refetchOnMount: 'always',
     refetchInterval: ({ state }) => (state.data?.dig && isUnderWay(state.data.dig) ? ASK_EVERY_MS : false),
   })
+  // A dig that has ended may have added places, whenever that was: what is worked out from them is read again.
+  const ended = dig.data?.dig?.status === 'done' ? dig.data.dig.id : null
+  useEffect(() => {
+    if (ended !== null) void placesChanged(client)
+  }, [client, ended])
+  return dig
 }
 
 /** The press. It answers with the dig, or with why none started. */

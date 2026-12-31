@@ -66,11 +66,14 @@ export async function answer(page: Page, method: string, path: string, body: unk
   )
 }
 
-/** Takes a picture once the page stands still. `where` is a folder under `src/app/`. */
-export async function shot(page: Page, where: string, name: string, options: { fullPage?: boolean } = {}): Promise<void> {
+/**
+ * Takes a picture once the page stands still. `where` is a folder under `src/app/`. One that is only
+ * to look at, and not a feature's own picture, says `keep: false` and never goes in the repo.
+ */
+export async function shot(page: Page, where: string, name: string, options: { fullPage?: boolean; keep?: boolean } = {}): Promise<void> {
   const info = test.info()
   const file = `${name}-${info.project.name === 'phone' ? '375' : 'desktop'}.png`
-  const keep = info.config.updateSnapshots === 'all'
+  const keep = options.keep !== false && info.config.updateSnapshots === 'all'
   const path = keep ? join(ROOT, 'src', 'app', where, '__screenshots__', file) : join(ROOT, 'test-results', 'shots', where, file)
   mkdirSync(dirname(path), { recursive: true })
   await expect(page.locator('.map[aria-busy=true]'), 'a map is still being drawn').toHaveCount(0)

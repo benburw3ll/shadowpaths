@@ -2,8 +2,9 @@
 // services answer from this in `pnpm dev` and in tests. It is drawn from the invented places
 // themselves (fixtures/sample-county/places.ts), so checking one of them finds what its row says:
 // its parking, a way on foot as long as the row has it, a stream where a spot is cut off, and paths
-// that add up to its walk.
+// that add up to its walk. The set dig's new places (fixtures/digs) are on it too.
 import { METRES_PER_DEGREE, type Offset, offsetBy } from './offset.ts'
+import { SET_DIG_SPECS } from '../digs/places.ts'
 import { PLACE_SPECS } from '../sample-county/places.ts'
 import type { PlaceSpec, SpotSpec } from '../sample-county/build.ts'
 import type { LatLon } from '../../src/shared/contracts/core.ts'
@@ -108,6 +109,9 @@ function featuresOf(spec: PlaceSpec): MapFeature[] {
   return features
 }
 
+/** Everywhere that the map and the land's record know of: the places, and what the set dig finds. */
+const mapped = (): readonly PlaceSpec[] => [...PLACE_SPECS, ...SET_DIG_SPECS]
+
 /** The border of the invented state, which is the whole region. */
 const STATE: MapFeature = {
   ref: 'fixture-state',
@@ -127,7 +131,7 @@ const STATE: MapFeature = {
 let map: MapFeature[] | undefined
 /** Everything the open map holds of the region. */
 export function sampleMap(): readonly MapFeature[] {
-  return (map ??= [STATE, ...PLACE_SPECS.flatMap(featuresOf)])
+  return (map ??= [STATE, ...mapped().flatMap(featuresOf)])
 }
 
 /** What the land's record says for a place's row. Land that is private, or nobody's, has no record. */
@@ -138,7 +142,7 @@ function landAccess(spec: PlaceSpec): LandAccess | null {
 
 /** Every unit of public land in the region, one round each place that stands on some. */
 export function sampleLand(): FakeLand[] {
-  return PLACE_SPECS.flatMap((spec) => {
+  return mapped().flatMap((spec) => {
     const access = landAccess(spec)
     return access === null || !spec.at ? [] : [landRound(spec.at, 1100, { name: `${spec.name} land`, ref: `fixture-${spec.n}`, land_kind: spec.land!, access })]
   })

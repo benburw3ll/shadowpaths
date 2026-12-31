@@ -1,8 +1,6 @@
 // What a dig brings back in `pnpm dev` and in tests: the set dig of fixtures/digs. A build holds
 // none of it (docs/adr/0006, decision 5: only the provider's client answers there).
-import { SET_DIG_READ, setAssessments, setDigFinds } from '../../../../fixtures/digs/index.ts'
-import type { Ask } from '../../../shared/contracts/core.ts'
-import type { CheckDeps } from './checks.ts'
+import { SET_DIG_READ, setDigFinds } from '../../../../fixtures/digs/index.ts'
 import type { FakeAnswer } from './model/fake.ts'
 import type { ModelRequest } from './model/types.ts'
 
@@ -15,10 +13,3 @@ export async function setDigAnswer(request: ModelRequest): Promise<FakeAnswer> {
   const kind = /kinds of place wanted: ([^,\n]+?)[,.\n]/.exec(request.question)?.[1] ?? ''
   return { json: { finds: setDigFinds(kind) }, read: SET_DIG_READ }
 }
-
-/** What the map says of the set dig's finds, each a drive that fits the ask. */
-export const setDeps = (ask: Ask): CheckDeps => ({
-  assess: (_env, points) => Promise.resolve(setAssessments(points)),
-  drive: (_env, _start, points) => Promise.resolve(points.map(({ ref }) => ({ ref, drive_min: ask.drive_min, drive_m: null, method: 'estimate' }))),
-  around: () => Promise.resolve([]),
-})

@@ -28,8 +28,13 @@ type FitRow = Omit<Fit, 'tags' | 'walked' | 'extra'> & { tags: string; walked: 0
 
 const ISOLATED_SQL = `COALESCE(p.isolated_cards, p.isolated_guess)`
 
+/** The most places one ask is worked out from: the free plan gives a request little time. */
+export const FITS_MAX = 2000
+
 // It starts from the drives inside the band, which have an index, and keeps a drive only when it
-// goes to the spot its place shows.
+// goes to the spot its place shows. What is over the limit is what `choose()` would want least. The
+// few places that are walked or only to look at are all in. Then come the ones with a tag that was
+// asked for, since only those may be picks, the ones known to be quiet, and the nearest drives.
 const FITS_SQL = `
   SELECT p.id AS place_id, spot.id AS spot_id, d.drive_min, d.method AS drive_method, p.walk_m,
     ${ISOLATED_SQL} AS isolated, p.land_kind, spot.kind AS parking_kind,
@@ -43,13 +48,17 @@ const FITS_SQL = `
     AND (
       (${PICKABLE_SQL} AND p.walk_m >= ?4 AND (?5 = 0 OR ${ISOLATED_SQL} <> 'no'))
       OR ${EXTRA_SQL}
-    )`
+    )
+  ORDER BY walked DESC, extra DESC,
+    EXISTS (SELECT 1 FROM place_tags t WHERE t.place_id = p.id AND t.tag_slug IN (SELECT value FROM json_each(?6))) DESC,
+    ?5 = 1 AND ${ISOLATED_SQL} = 'unknown', ABS(d.drive_min - ?7), p.id
+  LIMIT ${FITS_MAX}`
 
 /** Every test but the tags, which the wildcard may fail: `choose()` applies them. */
 export async function findFits(db: Db, ask: Ask, settings: Settings): Promise<Fit[]> {
   const band = driveBand(ask.drive_min, settings['ask.flex_accept_min'])
   const least = wantMetres(ask, settings) * settings['ask.walk_fit_ratio']
-  const { results } = await db.prepare(FITS_SQL).bind(ask.start_point_id, band.from, band.to, least, ask.isolated ? 1 : 0).all<FitRow>()
+  const { results } = await db.prepare(FITS_SQL).bind(ask.start_point_id, band.from, band.to, least, ask.isolated ? 1 : 0, JSON.stringify(ask.tags), ask.drive_min).all<FitRow>()
   return results.map((row) => ({ ...row, tags: JSON.parse(row.tags) as string[], walked: row.walked === 1, extra: row.extra === 1 }))
 }
 

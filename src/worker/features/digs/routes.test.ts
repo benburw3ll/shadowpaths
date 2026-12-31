@@ -1,7 +1,7 @@
 // The press, the wait and the result through the API (docs/adr/0006, decisions 4, 5 and 9).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import config from '../../../../wrangler.jsonc?raw'
-import { SET_DIG_READ, setAssessments, setDigFinds } from '../../../../fixtures/digs/index.ts'
+import { SET_DIG_READ, setDigFinds } from '../../../../fixtures/digs/index.ts'
 import { placeId } from '../../../../fixtures/sample-county/index.ts'
 import { app, call, signedInEnv } from '../../../../tests/worker/app.ts'
 import { emptyDatabase, env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
@@ -9,7 +9,6 @@ import { DigAnswer, DigBudget, DigStarted } from '../../../shared/contracts/digs
 import type { RowOf } from '../../core/writes.ts'
 import { type Steps, runDig } from './job.ts'
 import { type FakeAnswer, fakeModelClient } from './model/fake.ts'
-import { setDeps } from './set-dig.ts'
 import { SAMPLE_ASK, addDig, addSpend, ledger, recordProviderLimit, setSetting } from './testing.ts'
 
 const create = vi.fn((_options?: unknown) => Promise.resolve({} as WorkflowInstance))
@@ -85,11 +84,12 @@ describe('the press', () => {
 
 describe('the wait and the result', () => {
   it('answers with the step, then with what was found, and with nothing of what was dropped', async () => {
-    const { id } = DigStarted.parse((await press()).body)
+    // The pump house is a drive of about 29 minutes from Home.
+    const { id } = DigStarted.parse((await press({ ask: { ...SAMPLE_ASK, drive_min: 35 }, ask_id: null })).body)
     expect(await read(id)).toMatchObject({ status: 'queued', checked: [], candidates: [], failure: null })
 
     const answer: FakeAnswer = { json: { finds: setDigFinds('Ruins') }, read: SET_DIG_READ }
-    await runDig(env, id, inLine, { client: fakeModelClient([answer]), deps: { ...setDeps(SAMPLE_ASK), assess: (_env, points) => Promise.resolve(setAssessments(points)) } })
+    await runDig(env, id, inLine, { client: fakeModelClient([answer]) })
     const response = await (await call(`/api/v1/digs/${id}`)).text()
     const dig = DigAnswer.parse(JSON.parse(response)).dig!
     expect(dig).toMatchObject({ status: 'done', known: 1, dropped: [{ reason: 'no-evidence', count: 1 }], fits: true, cost_micro_usd: 900_000 })

@@ -73,19 +73,26 @@ function stopTree(child: ChildProcess): void {
   else child.kill('SIGTERM')
 }
 
+export interface DevServer {
+  url: string
+  /** Runs a command of `cli/commands/` on this server's own database, as the owner would beside it. */
+  cli: (...args: string[]) => void
+  stop: () => void
+}
+
 /**
  * Starts the app on a new database: `sample` holds the invented places and Home, `fresh` is what a
- * first deploy has, the tables and nothing in them.
+ * first deploy has, the tables and nothing in them. A test that changes a lot names a folder of its own.
  */
-export async function startDevServer(holds: 'sample' | 'fresh'): Promise<{ url: string; stop: () => void }> {
-  const home = join(DATA_HOME, holds)
+export async function startDevServer(holds: 'sample' | 'fresh', folder: string = holds): Promise<DevServer> {
+  const home = join(DATA_HOME, folder)
   rmSync(join(ROOT, home), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-  const filled = spawnSync(process.execPath, [join(ROOT, 'cli', 'index.ts'), ...(holds === 'sample' ? ['dev-seed', '--home'] : ['db-migrate-local'])], {
-    cwd: ROOT,
-    env: { ...process.env, SP_DEV_HOME: home },
-    encoding: 'utf8',
-  })
-  if (filled.status !== 0) throw new Error(`The ${holds} database was not made.\n${filled.stdout}\n${filled.stderr}`)
+  const cli = (...args: string[]) => {
+    const ran = spawnSync(process.execPath, [join(ROOT, 'cli', 'index.ts'), ...args], { cwd: ROOT, env: { ...process.env, SP_DEV_HOME: home }, encoding: 'utf8' })
+    if (ran.status !== 0) throw new Error(`${args.join(' ')} failed on the ${folder} database.\n${ran.stdout}\n${ran.stderr}`)
+  }
+  if (holds === 'sample') cli('dev-seed', '--home')
+  else cli('db-migrate-local')
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
   // --bypass-lock: `pnpm dev` may be running in this checkout, on its own port and its own data.
@@ -107,7 +114,7 @@ export async function startDevServer(holds: 'sample' | 'fresh'): Promise<{ url: 
       (response) => response.ok,
       () => false,
     )
-    if (up) return { url, stop: () => stopTree(child) }
+    if (up) return { url, cli, stop: () => stopTree(child) }
     await new Promise((done) => setTimeout(done, 200))
   }
 }

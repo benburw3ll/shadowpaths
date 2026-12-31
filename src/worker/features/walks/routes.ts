@@ -4,10 +4,11 @@
 // No route here takes a name, a note or a point in its path, and no error repeats one.
 import { Hono } from 'hono'
 import { Id } from '../../../shared/contracts/core.ts'
-import { PlaceSearchRequest, type PlaceSearchAnswer, type WalkDeleted, WalkInput, type WalkPlace, type WalkSaved, type WalkView } from '../../../shared/contracts/walks.ts'
+import { PlaceSearchRequest, type PlaceSearchAnswer, WalkCursor, type WalkDeleted, WalkInput, type WalkList, type WalkMap, type WalkPlace, type WalkSaved, type WalkView } from '../../../shared/contracts/walks.ts'
 import type { AppEnv } from '../../env.ts'
 import { readBody } from '../../lib/body.ts'
-import { notFound } from '../../lib/errors.ts'
+import { badRequest, notFound } from '../../lib/errors.ts'
+import { listWalks, mapWalks } from './list.ts'
 import { findWalkPlaces, walkPlace } from './places.ts'
 import { bringPlaceBack, readWalk, removeWalk, saveWalk } from './walks.ts'
 
@@ -19,6 +20,16 @@ function idIn(text: string): string {
   if (!id.success) throw notFound()
   return id.data
 }
+
+/** The walks, newest first, a page at a time. */
+routes.get('/', async (c) => {
+  const cursor = WalkCursor.nullable().safeParse(c.req.query('after') ?? null)
+  if (!cursor.success) throw badRequest('That page of the log is not there.')
+  return c.json((await listWalks(c.env.DB, cursor.data)) satisfies WalkList)
+})
+
+/** The walked places that have a location. */
+routes.get('/map', async (c) => c.json((await mapWalks(c.env.DB)) satisfies WalkMap))
 
 /** The places a typed name may mean, each with the parking spots a person can walk from. */
 routes.post('/place-search', async (c) => {

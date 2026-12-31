@@ -19,7 +19,7 @@ import { Screen } from '../../ui/Screen.tsx'
 import { Failure, Loading } from '../../ui/States.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { copy } from './copy.ts'
-import { useChosenPick, useSaveWalk, useUndoWalk, useWalkPlace } from './data.ts'
+import { useChosenPick, useRemoveWalk, useSaveWalk, useWalkPlace } from './data.ts'
 import { RatingSlabs } from './RatingSlabs.tsx'
 import { SaveTrouble } from './SaveTrouble.tsx'
 import { WherePicker } from './WherePicker.tsx'
@@ -66,14 +66,14 @@ function HowWasIt({ where, onWhere }: { where: Where; onWhere: (where: Where | '
   const [day, setDay] = useState(todayHere())
   const [rating, setRating] = useState<Rating>()
   const save = useSaveWalk(id)
-  const undo = useUndoWalk(id)
+  const remove = useRemoveWalk(id)
   const known = 'known' in where ? where.known : null
   const fresh = 'fresh' in where ? where.fresh : null
   const spot = 'known' in where ? where.known.spots.find((s) => s.id === where.spot) : undefined
 
   const takeBack = async () => {
     try {
-      await undo.mutateAsync({ placeWasOut: known?.state === 'retired' })
+      await remove.mutateAsync({ bringBack: known?.state !== 'retired' })
       toast({ text: copy.takenBack })
       void navigate(known ? `/walks/new?place=${known.id}${spot ? `&spot=${spot.id}` : ''}` : '/walks/new', { replace: true })
     } catch {

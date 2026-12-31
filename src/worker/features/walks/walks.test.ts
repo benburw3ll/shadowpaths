@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { placeId } from '../../../../fixtures/sample-county/index.ts'
 import { app, call, signedInEnv, tokenWith } from '../../../../tests/worker/app.ts'
-import { type env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
-import { type CardAnswers, PlaceSearchAnswer, type WalkInput, WalkPlace, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
+import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
+import { type CardAnswers, PlaceSearchAnswer, type WalkInput, WalkPlace, WalkList, WalkMap, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
 import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
 import type { SpotRow } from '../../core/places.ts'
@@ -118,12 +118,51 @@ describe('finding the place', () => {
   })
 })
 
+describe('reading the log', () => {
+  const page = async (after?: string | null) => WalkList.parse(await (await call(`/api/v1/walks${after ? `?after=${after}` : ''}`)).json())
+
+  it('is newest first, a page at a time, with the walks that have no day last', async () => {
+    const before = await page()
+    // Two walks on each day, so a page can end in the middle of one.
+    const day = (i: number) => `2026-10-${String((i % 30) + 1).padStart(2, '0')}`
+    await env.DB.batch(Array.from({ length: 60 }, (_, i) => env.DB.prepare(`INSERT INTO walks (id, place_id, walked_on, origin, created_at) VALUES (?, ?, ?, 'log', ?)`).bind(newId(), MILL, day(i), `${day(i)}T12:00:00.000Z`)))
+
+    const read: WalkList['walks'] = []
+    let next: string | null = null
+    do {
+      const got = await page(next)
+      expect(got.walks.length).toBeLessThanOrEqual(50)
+      expect(got.counts).toEqual({ walks: before.counts.walks + 60, places: before.counts.places + 1 })
+      read.push(...got.walks)
+      next = got.next
+    } while (next !== null)
+    expect(new Set(read.map((walk) => walk.id)).size).toBe(before.counts.walks + 60)
+    const key = (walk: (typeof read)[number]) => `${walk.walked_on ?? '0000'}_${walk.id}`
+    expect(read.map(key)).toEqual(read.map(key).sort().reverse())
+    expect(read.at(-1)!.walked_on).toBeNull()
+    expect((await call('/api/v1/walks?after=2026-13-45_nothing')).status).toBe(400)
+  })
+
+  it('shows a walk with no place by its memo, and keeps places with no location off the map', async () => {
+    const { walks } = await page()
+    expect(walks.find((walk) => walk.place === null)).toMatchObject({ memo: 'the walk along the old timber bridge', rating: null })
+    const bridge = placeId('Sample Timber Bridge')
+    expect(walks.find((walk) => walk.place?.id === bridge)!.place).toMatchObject({ state: 'unlocated', on_map: false })
+
+    const { places } = WalkMap.parse(await (await call('/api/v1/walks/map')).json())
+    const located = [...new Set(walks.flatMap((walk) => (walk.place?.on_map ? [walk.place.id] : [])))].sort()
+    expect(places.map((place) => place.id)).toEqual(located)
+    expect(places.find((place) => place.name === 'Sample County Rail Bed')).toMatchObject({ walks: 2, last_rating: 'loved' })
+  })
+})
+
 describe('what the owner typed stays private', () => {
   it('is in no address, no log line and no error', async () => {
     const lines: string[] = []
     const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.map(String).join(' '))))
     const secret = walk({ place_id: null, new_place: { id: newId(), name: 'Sample Weir', at: { lat: 30.61, lon: -39.52 } } })
     const answers = [await put(newId(), secret), await put(newId(), { ...secret, walked_on: 'Owls' }), await put('Sample Weir', secret)]
+    for (const path of ['', '/map']) expect((await call(`/api/v1/walks${path}`)).status).toBe(200)
     // The database refuses: the fault is one nobody foresaw.
     const DB = {
       prepare() {

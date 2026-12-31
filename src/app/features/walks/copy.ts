@@ -3,6 +3,42 @@
 import type { CardParking, CardPeople, Rating } from '../../../shared/contracts/core.ts'
 
 export const copy = {
+  // The log
+  logTitle: 'Log',
+  counts: (walks: number, places: number) => `${copy.walks(walks)} at ${places} ${places === 1 ? 'place' : 'places'}`,
+  walks: (walks: number): string => (walks === 1 ? '1 walk' : `${walks} walks`),
+  logOne: 'Log a walk',
+  listTab: 'List',
+  mapTab: 'Map',
+  mapLabel: 'Map of the places you have walked',
+  nothingOnMap: 'None of the places you walked has a location yet.',
+  older: 'Older walks',
+  beforeTheApp: 'Before the app',
+  notIdentified: 'Place not identified',
+  notIdentifiedAbout: 'This walk came with your history, and nobody has worked out yet which place it was.',
+  notOnMap: 'Not on the map yet',
+  noWalks: 'No walks yet',
+  noWalksAbout: 'Log the first one, and this is where you look back at it.',
+
+  // One walk
+  oneTitle: 'Walk',
+  memo: 'What it was',
+  cardLabel: 'The card',
+  noCard: 'No card was filled in for this walk.',
+  notAnswered: 'Not answered',
+  whereMap: 'Map of the place and where you parked',
+  aboutPlace: 'About this place',
+  parkedAt: (kind: string, far: string | null) => (far === null ? `You parked at a ${kind.toLowerCase()}` : `You parked at a ${kind.toLowerCase()}, ${far} away`),
+  noSpotSaid: 'No parking noted for this walk',
+  edit: 'Edit the card',
+  fillIn: 'Fill in the card',
+  delete: 'Delete the walk',
+  deleteTitle: 'Delete this walk?',
+  deleteConfirm: 'Delete the walk',
+  deleteAbout: 'The walk, its card and its note go for good. What the card changed about the place goes back to how it was.',
+  deleteAboutRetired: 'The walk, its card and its note go for good. The place still will not show again: bring it back first if you want it.',
+  deleted: 'Walk deleted',
+
   // Where was it?
   whereTitle: 'Where did you walk?',
   searchPlaces: 'Name of the place',

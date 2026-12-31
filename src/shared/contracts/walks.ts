@@ -121,3 +121,52 @@ export type WalkSaved = z.infer<typeof WalkSaved>
 /** What `DELETE /api/v1/walks/:id` answers. Deleting a walk that is gone already is done too. */
 export const WalkDeleted = z.object({ id: Id })
 export type WalkDeleted = z.infer<typeof WalkDeleted>
+
+/**
+ * Where the next page of the list starts: the last walk's day (or `none`) and its id. It goes in the
+ * query, so it holds nothing else.
+ */
+export const WalkCursor = z
+  .string()
+  .transform((text) => {
+    const [day, id] = [text.slice(0, text.indexOf('_')), text.slice(text.indexOf('_') + 1)]
+    return { walked_on: day === 'none' ? null : day, id }
+  })
+  .pipe(z.object({ walked_on: Day.nullable(), id: Id }))
+export type WalkCursor = z.infer<typeof WalkCursor>
+
+/** A walk as the list shows it. Its card and its note are read with the walk itself. */
+export const WalkInList = z.object({
+  id: Id,
+  walked_on: Day.nullable(),
+  origin: WalkOrigin,
+  memo: z.string().nullable(),
+  rating: Rating.nullable(),
+  place: z.object({ id: Id, name: z.string(), state: PlaceState, tag: TagSlug.nullable(), on_map: z.boolean() }).nullable(),
+})
+export type WalkInList = z.infer<typeof WalkInList>
+
+/** What `GET /api/v1/walks` answers: up to fifty walks, newest first, with those that have no day last. */
+export const WalkList = z.object({
+  walks: z.array(WalkInList),
+  counts: z.object({ walks: z.number().int(), places: z.number().int() }),
+  /** The cursor of the next page, or null on the last one. */
+  next: z.string().nullable(),
+})
+export type WalkList = z.infer<typeof WalkList>
+
+/** A walked place that has a location. */
+export const WalkedPlace = z.object({
+  id: Id,
+  name: z.string(),
+  ...LatLon.shape,
+  tag: TagSlug.nullable(),
+  walks: z.number().int(),
+  last_walk_id: Id,
+  last_rating: Rating.nullable(),
+})
+export type WalkedPlace = z.infer<typeof WalkedPlace>
+
+/** What `GET /api/v1/walks/map` answers. */
+export const WalkMap = z.object({ places: z.array(WalkedPlace) })
+export type WalkMap = z.infer<typeof WalkMap>

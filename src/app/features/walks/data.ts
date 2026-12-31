@@ -2,11 +2,11 @@
 //
 // With no signal a request here fails at once and says so (`networkMode: 'always'`): the screen
 // keeps what was answered and offers to try again. Nothing waits on the device (docs/adr/0002).
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { Id } from '../../../shared/contracts/core.ts'
-import { PlaceSearchAnswer, WalkDeleted, type WalkInput, WalkPlace, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
+import { PlaceSearchAnswer, WalkDeleted, type WalkInput, WalkList, WalkMap, WalkPlace, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
 import { api } from '../../lib/api.ts'
 import { readFromDevice } from '../../lib/offline.ts'
 
@@ -68,6 +68,21 @@ export function usePlaceSearch(text: string) {
   })
 }
 
+/** The walks, newest first, a page at a time. */
+export function useWalkList() {
+  return useInfiniteQuery({
+    queryKey: ['walks', 'list'],
+    queryFn: ({ pageParam }) => api(WalkList, pageParam === null ? '/walks' : `/walks?after=${pageParam}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    ...always,
+  })
+}
+
+export function useWalkMap() {
+  return useQuery({ queryKey: ['walks', 'map'], queryFn: () => api(WalkMap, '/walks/map'), ...always })
+}
+
 const walkKey = (id: string) => ['walks', 'one', id] as const
 
 export function useWalk(id: string) {
@@ -110,16 +125,16 @@ export function useBringPlaceBack(id: string) {
 }
 
 /**
- * Undo, for the walk that was just logged. It takes the walk and what its card did back. The place
- * comes back too when this walk is what took it out: `placeWasOut` says it was out before.
+ * Takes a walk away, with what its card did to the place. Undo also brings the place back when this
+ * walk is what took it out (`bringBack`). Deleting a walk later does not: that is asked for by itself.
  */
-export function useUndoWalk(id: string) {
+export function useRemoveWalk(id: string) {
   const client = useQueryClient()
   const forgetRest = useForgetRest()
   return useMutation({
-    mutationFn: async ({ placeWasOut }: { placeWasOut: boolean }) => {
+    mutationFn: async ({ bringBack }: { bringBack: boolean }) => {
       const place = client.getQueryData<WalkView>(walkKey(id))?.place
-      if (!placeWasOut && place?.retired_reason === 'never-again') await api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' })
+      if (bringBack && place?.retired_reason === 'never-again') await api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' })
       return api(WalkDeleted, `/walks/${id}`, { method: 'DELETE' })
     },
     onSuccess: () => {

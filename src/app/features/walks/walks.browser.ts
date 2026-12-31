@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test'
 import { placeId } from '../../../../fixtures/sample-county/index.ts'
 import { WalkView } from '../../../shared/contracts/walks.ts'
-import { expect, shot, test } from '../../../../tests/browser/harness.ts'
+import { answer, expect, shot, test } from '../../../../tests/browser/harness.ts'
 
 const MILL = placeId('Example Mill Ruins')
 
@@ -169,4 +169,63 @@ test('Undo of a never again brings the place back with it', async ({ page }) => 
   await expect(page.getByText('This place will not show again.')).toBeVisible()
   await undo(page)
   expect(await (await page.request.get(`/api/v1/walks/places/${MILL}`)).json()).toMatchObject({ state: 'checked', walks: 0 })
+})
+
+test('every walk is in the list, and the places on the map', async ({ page }, { project }) => {
+  await page.goto('/walks')
+  await expect(page.getByRole('heading', { name: 'Log', exact: true })).toBeVisible()
+  const { counts } = await (await page.request.get('/api/v1/walks')).json()
+  await expect(page.getByText(`${counts.walks} walks at ${counts.places} places`)).toBeVisible()
+  const old = page.getByRole('list', { name: 'Before the app' })
+  await expect(old.getByText('Place not identified')).toBeVisible()
+  await expect(old.getByRole('listitem').filter({ hasText: 'Sample Timber Bridge' })).toContainText('Not on the map yet')
+  if (project.name === 'phone') {
+    await shot(page, 'features/walks', 'walk-list', { fullPage: true })
+    await page.getByRole('tab', { name: 'Map' }).click()
+  }
+  const map = page.getByRole('group', { name: 'Map of the places you have walked' })
+  await expect(map).toHaveAttribute('aria-busy', 'false')
+  const { places } = await (await page.request.get('/api/v1/walks/map')).json()
+  await expect(page.locator('.map .maplibregl-marker')).toHaveCount(places.length)
+  await page.getByRole('button', { name: /Sample County Rail Bed/ }).click()
+  await expect(page.getByText('Loved, 2 walks')).toBeVisible()
+  await shot(page, 'features/walks', project.name === 'phone' ? 'walk-map' : 'walk-list')
+})
+
+test('one walk shows its card, is edited through it, and asks before it is deleted', async ({ page }) => {
+  await page.goto(`/walks/new?place=${MILL}`)
+  await page.getByRole('button', { name: 'Loved it' }).click()
+  await page.getByRole('radio', { name: 'A few' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Owls in the wheel pit.')
+  await page.getByRole('link', { name: 'Done' }).click()
+  await expect(page.getByText('Owls in the wheel pit.')).toBeVisible()
+  await expect(page.getByText('Not answered')).toHaveCount(3)
+  await expect(page.getByRole('link', { name: /About this place/ })).toHaveAttribute('href', `/places/${MILL}`)
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await shot(page, 'features/walks', 'one-walk', { fullPage: true })
+
+  await page.getByRole('link', { name: 'Edit the card' }).click()
+  await page.getByRole('radio', { name: 'Bad' }).click()
+  await expect(page.getByText('Marked bad. No pick here until there is other parking.')).toBeVisible()
+  await page.getByRole('link', { name: 'Done' }).click()
+  await expect(page.getByText('Bad', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete the walk' }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete this walk?' })).toBeVisible()
+  await shot(page, 'features/walks', 'delete-walk')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.getByRole('button', { name: 'Delete the walk' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete the walk' }).click()
+  await expect(page.getByText('Walk deleted')).toBeVisible()
+  await expect(page).toHaveURL(/\/walks$/)
+  await expect(page.getByRole('link', { name: /Example Mill Ruins/ })).toHaveCount(0)
+})
+
+test('with no walks yet, the log offers to log one', async ({ page }) => {
+  await answer(page, 'GET', '/walks', { walks: [], counts: { walks: 0, places: 0 }, next: null })
+  await page.goto('/walks')
+  await expect(page.getByRole('heading', { name: 'No walks yet' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Log a walk' })).toBeInViewport({ ratio: 1 })
+  await shot(page, 'features/walks', 'no-walks')
 })

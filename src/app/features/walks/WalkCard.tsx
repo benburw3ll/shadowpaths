@@ -7,8 +7,8 @@ import { type CardParking, type CardPeople, type ParkingSpotView, RATINGS, type 
 import type { CardAnswers, PlaceChange, WalkInput, WalkView } from '../../../shared/contracts/walks.ts'
 import { distance } from '../../lib/format.ts'
 import { Badge } from '../../ui/Badge.tsx'
-import { Button, ButtonLink } from '../../ui/Button.tsx'
-import { Card, Notice } from '../../ui/Card.tsx'
+import { ButtonLink } from '../../ui/Button.tsx'
+import { Card } from '../../ui/Card.tsx'
 import { Chip, ChipGroup } from '../../ui/Chip.tsx'
 import { ChoiceTiles, Segmented } from '../../ui/Choice.tsx'
 import { uiCopy } from '../../ui/copy.ts'
@@ -17,8 +17,9 @@ import { Screen } from '../../ui/Screen.tsx'
 import { Loaded } from '../../ui/States.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { copy } from './copy.ts'
-import { useBringPlaceBack, useSaveWalk, useWalk, useWalkPlace } from './data.ts'
+import { useSaveWalk, useWalk, useWalkPlace } from './data.ts'
 import { ratingIcons } from './RatingSlabs.tsx'
+import { Retired } from './Retired.tsx'
 import { SaveTrouble } from './SaveTrouble.tsx'
 
 export function WalkCard() {
@@ -56,7 +57,6 @@ const asYesNo = (answer: boolean | null) => (answer === null ? undefined : answe
 function CardForm({ walk, place }: { walk: WalkView; place: NonNullable<WalkView['place']> }) {
   const toast = useToast()
   const save = useSaveWalk(walk.id)
-  const bring = useBringPlaceBack(walk.id)
   const offered = useWalkPlace(place.id)
   const [said, setSaid] = useState<Said>({})
   const [answers, setAnswers] = useState<Answers>(() => ({
@@ -112,31 +112,10 @@ function CardForm({ walk, place }: { walk: WalkView; place: NonNullable<WalkView
 
   const spots = spotsToOffer(offered.data?.spots ?? [], walk.parking_spot)
   return (
-    <Screen title={place.name} lead={copy.cardLead} back="/walks" actions={<SaveState pending={save.isPending} failed={save.isError} />}>
+    <Screen title={place.name} lead={copy.cardLead} back={`/walks/${walk.id}`} actions={<SaveState pending={save.isPending} failed={save.isError} />}>
       {save.isError && <SaveTrouble error={save.error} onRetry={() => send(answers)} />}
       <ChoiceTiles label={copy.rating} hideLabel value={answers.rating} onChange={(rating) => answer({ rating })} options={RATINGS.map((rating) => ({ value: rating, label: copy.ratingShort[rating], icon: ratingIcons[rating] }))} />
-      {place.state === 'retired' && place.retired_reason === 'never-again' && (
-        <Notice
-          tone="care"
-          action={
-            <Button
-              kind="quiet"
-              busy={bring.isPending}
-              className="-my-2 -mr-2 shrink-0"
-              onClick={() =>
-                bring.mutate(undefined, {
-                  onSuccess: () => toast({ text: copy.isBack }),
-                  onError: (error) => toast({ text: error.message, tone: 'problem' }),
-                })
-              }
-            >
-              {copy.bringBack}
-            </Button>
-          }
-        >
-          {copy.retired}
-        </Notice>
-      )}
+      <Retired walk={walk} />
       {answers.rating && (
         <Card label={copy.cardLead} className="gap-8">
           <Question about={said.people ?? copy.peopleHint}>
@@ -164,7 +143,7 @@ function CardForm({ walk, place }: { walk: WalkView; place: NonNullable<WalkView
       )}
       {/* Room under the last button, so the toast never lies over it. */}
       <div className="pb-20">
-        <ButtonLink to="/walks" kind="primary" size="large" wide icon={Check}>
+        <ButtonLink to={`/walks/${walk.id}`} kind="primary" size="large" wide icon={Check}>
           {copy.done}
         </ButtonLink>
       </div>

@@ -1,7 +1,9 @@
 // What the place screens read and write. A place's name is only ever sent in a body.
-import { type QueryClient, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { type QueryClient, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { PlaceCounts, type PlaceSearch, PlaceSearchAnswer, PlaceView } from '../../../shared/contracts/places.ts'
+import type { z } from 'zod'
+import { CheckResult } from '../../../shared/contracts/core.ts'
+import { type EditPlace, type EditSpot, type NewPlaceBody, type NewSpotBody, PlaceCounts, type PlaceSearch, PlaceSearchAnswer, PlaceView, type RetirePlace } from '../../../shared/contracts/places.ts'
 import { api } from '../../lib/api.ts'
 
 /** What shows places or is worked out from them. Whoever changes a place calls it. */
@@ -36,8 +38,8 @@ export function useFindPlaces(text: string) {
 }
 
 /** What narrows the list. */
-export type PlaceFilters = Pick<PlaceSearch, 'text' | 'states' | 'tags' | 'sources' | 'walked'>
-export const NO_FILTERS: PlaceFilters = { text: '', states: [], tags: [], sources: [], walked: null }
+export type PlaceFilters = Pick<PlaceSearch, 'text' | 'states' | 'tags' | 'sources' | 'walked' | 'doubles'>
+export const NO_FILTERS: PlaceFilters = { text: '', states: [], tags: [], sources: [], walked: null, doubles: false }
 
 export function usePlaceList(filters: PlaceFilters) {
   return useInfiniteQuery({
@@ -58,4 +60,50 @@ export const placeKey = (id: string) => ['places', 'one', id] as const
 
 export function usePlace(id: string) {
   return useQuery({ queryKey: placeKey(id), queryFn: () => api(PlaceView, `/places/${id}`) })
+}
+
+/** Shows a place as an answer just gave it, and has everything worked out from it read again. */
+function placeAnswered(client: QueryClient, place: PlaceView): void {
+  client.setQueryData(placeKey(place.id), place)
+  void placesChanged(client)
+}
+
+export function useAddPlace() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: z.input<typeof NewPlaceBody>) => api(PlaceView, '/places', { method: 'POST', body }),
+    onSuccess: (place) => placeAnswered(client, place),
+  })
+}
+
+/** One change of the owner's to a place, as the request it is. */
+export interface PlaceChange {
+  method: 'POST' | 'PATCH'
+  path: string
+  body: unknown
+}
+
+export const changes = {
+  edit: (body: z.input<typeof EditPlace>): PlaceChange => ({ method: 'PATCH', path: '', body }),
+  addSpot: (body: z.input<typeof NewSpotBody>): PlaceChange => ({ method: 'POST', path: '/parking-spots', body }),
+  spot: (id: string, body: z.input<typeof EditSpot>): PlaceChange => ({ method: 'PATCH', path: `/parking-spots/${id}`, body }),
+  retire: (body: z.input<typeof RetirePlace>): PlaceChange => ({ method: 'POST', path: '/retire', body }),
+  bringBack: (): PlaceChange => ({ method: 'POST', path: '/bring-back', body: {} }),
+}
+
+export function useChangePlace(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ method, path, body }: PlaceChange) => api(PlaceView, `/places/${id}${path}`, { method, body }),
+    onSuccess: (place) => placeAnswered(client, place),
+  })
+}
+
+/** "Check it now": looks the place up in the map and the land data. */
+export function useCheckPlace(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api(CheckResult, `/check/places/${id}`, { method: 'POST' }),
+    onSuccess: () => void placesChanged(client),
+  })
 }

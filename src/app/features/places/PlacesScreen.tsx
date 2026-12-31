@@ -1,5 +1,5 @@
 // The place list: a search, chips that narrow it, one line of counts, and the places.
-import { CircleCheck, CircleDashed, Footprints, ListFilter, MapPinOff, type LucideIcon, MapPinned, SearchX, Undo2 } from 'lucide-react'
+import { CircleCheck, CircleDashed, Footprints, Layers2, ListFilter, MapPinOff, type LucideIcon, MapPinned, Plus, SearchX, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { PlaceState } from '../../../shared/contracts/core.ts'
@@ -44,7 +44,16 @@ export function PlacesScreen() {
   const labels = new Map(counts.data?.tags.map(({ slug, label }) => [slug, label]))
 
   return (
-    <Screen title={copy.title} width="wide" lead={counts.data && !nothing ? copy.counts(total ?? 0, counts.data.states.checked, counts.data.walked) : undefined}>
+    <Screen
+      title={copy.title}
+      width="wide"
+      actions={
+        <ButtonLink icon={Plus} to="/places/new">
+          {copy.add}
+        </ButtonLink>
+      }
+      lead={counts.data && !nothing ? copy.counts(total ?? 0, counts.data.states.checked, counts.data.walked) : undefined}
+    >
       {nothing ? (
         <EmptyState
           icon={MapPinned}
@@ -70,6 +79,14 @@ export function PlacesScreen() {
               <Chip icon={Footprints} on={filters.walked === true} count={counts.data?.walked} onPress={() => change({ walked: filters.walked ? null : true })}>
                 {copy.walked}
               </Chip>
+              <Chip icon={ListFilter} onPress={() => setChoosing(true)}>
+                {copy.kinds}
+              </Chip>
+              {(filters.doubles || (counts.data?.doubles ?? 0) > 0) && (
+                <Chip icon={Layers2} on={filters.doubles} count={counts.data?.doubles} onPress={() => change({ doubles: !filters.doubles })}>
+                  {copy.doubles}
+                </Chip>
+              )}
               {filters.tags.map((slug) => (
                 <Chip key={slug} on onPress={() => setChoosing(true)} onRemove={() => change({ tags: toggled(filters.tags, slug) })}>
                   {labels.get(slug) ?? tagWords(slug)}
@@ -80,9 +97,6 @@ export function PlacesScreen() {
                   {sourceName(source)}
                 </Chip>
               ))}
-              <Chip icon={ListFilter} onPress={() => setChoosing(true)}>
-                {copy.kinds}
-              </Chip>
             </ChipGroup>
           </div>
           {list.isError && !list.data ? (

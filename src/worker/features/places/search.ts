@@ -4,6 +4,7 @@ import type { PlaceRowView, PlaceSearch, PlaceSearchAnswer } from '../../../shar
 import { WALKED_SQL } from '../../core/pickable.ts'
 import { nameCondition } from '../../core/search.ts'
 import type { Db, SqlValue } from '../../core/writes.ts'
+import { maybeDoubles } from './near.ts'
 
 /** A place's tags as one text of slugs, in the order the tags are shown. */
 export const TAGS_SQL = `(SELECT group_concat(slug) FROM (SELECT g.slug FROM place_tags pt JOIN tags g ON g.slug = pt.tag_slug WHERE pt.place_id = p.id ORDER BY g.sort, g.slug))`
@@ -36,6 +37,10 @@ function conditionsOf(search: PlaceSearch): { sql: string; params: SqlValue[] } 
 /** One page, by name. The cursor is the last place of the page before. */
 export async function searchPage(db: Db, search: PlaceSearch): Promise<PlaceSearchAnswer> {
   const where = conditionsOf(search)
+  if (search.doubles) {
+    where.sql += ' AND p.id IN (SELECT value FROM json_each(?))'
+    where.params.push(JSON.stringify(await maybeDoubles(db)))
+  }
   const after = search.cursor === null ? { sql: '', params: [] } : { sql: 'AND (p.name COLLATE NOCASE, p.id) > (SELECT c.name, c.id FROM places c WHERE c.id = ?)', params: [search.cursor] }
   const { results } = await db
     .prepare(

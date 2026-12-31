@@ -1,21 +1,25 @@
 // One place: what is there, whether the owner may walk it, where the car goes, and who says so.
-import { CircleAlert, CircleCheck, CircleDashed, DoorOpen, Footprints, type LucideIcon, Route, Star } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { CircleAlert, CircleCheck, CircleDashed, DoorOpen, Footprints, Layers2, type LucideIcon, Pencil, Plus, Radar, Route, Star, Undo2 } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { useParams } from 'react-router'
+import type { Lack } from '../../../shared/contracts/core.ts'
 import type { PlaceEvidence, PlaceSpot, PlaceView } from '../../../shared/contracts/places.ts'
 import { sourceName } from '../../../shared/contracts/sources.ts'
 import { dayName, distance, momentDay, pointText } from '../../lib/format.ts'
 import { AlreadyBeenBadge, Badge, type Fact, FactList, IsolatedBadge, TrustStrip } from '../../ui/Badge.tsx'
-import { ButtonLink } from '../../ui/Button.tsx'
+import { Button, ButtonLink, IconButton } from '../../ui/Button.tsx'
 import { Card, ListGroup, ListRow, Notice, SectionTitle } from '../../ui/Card.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { type MapPin, MapView } from '../../ui/MapView.tsx'
 import { tagIcon } from '../../ui/PlaceMark.tsx'
 import { Screen } from '../../ui/Screen.tsx'
 import { Loaded, Loading } from '../../ui/States.tsx'
+import { useToast } from '../../ui/Toast.tsx'
 import { uiCopy } from '../../ui/copy.ts'
+import { AccessSheet, AddSpotSheet, DogsSheet, LocationSheet, WalkSheet, WayInSheet, WordsSheet } from './EditSheets.tsx'
+import { CheckSheet, MergeSheet, RetireSheet } from './LeaveSheets.tsx'
 import { copy } from './copy.ts'
-import { usePlace } from './data.ts'
+import { type PlaceChange, changes, useChangePlace, useCheckPlace, usePlace } from './data.ts'
 
 export function PlaceScreen() {
   const { id = '' } = useParams()
@@ -52,7 +56,14 @@ function spotStanding(spot: PlaceSpot): { words: string; icon: LucideIcon; tone:
 
 const walkIn = (spot: PlaceSpot) => (spot.walk_to_place_m !== null ? copy.walkIn(distance(spot.walk_to_place_m)) : spot.reach === 'adjacent' ? copy.nextTo : undefined)
 
+/** The sheet that is open, if one is. */
+type Editing = { sheet: 'words' | Lack | 'retire' } | { sheet: 'way-in'; spot: PlaceSpot } | { sheet: 'merge'; first?: { id: string; name: string } }
+type Edit = (editing: Editing) => void
+
 function OnePlace({ place }: { place: PlaceView }) {
+  const [editing, edit] = useState<Editing | null>(null)
+  const check = useCheckPlace(place.id)
+  const kept = place.state !== 'retired'
   const spot = place.spots.find((one) => one.shown)
   const pins = pinsOf(place)
   const located = pins.length > 0
@@ -64,8 +75,9 @@ function OnePlace({ place }: { place: PlaceView }) {
       lead={place.summary ?? undefined}
       back="/places"
       width="wide"
+      actions={kept && <IconButton icon={Pencil} label={copy.change(copy.words)} onClick={() => edit({ sheet: 'words' })} />}
       bottom={
-        place.state !== 'retired' && (
+        kept && (
           <ButtonLink kind="primary" size="large" wide icon={Footprints} to={`/walks/new?place=${place.id}${spot ? `&spot=${spot.id}` : ''}`}>
             {copy.log}
           </ButtonLink>
@@ -75,7 +87,8 @@ function OnePlace({ place }: { place: PlaceView }) {
       <div className="grid items-start gap-6 desk:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <Standing place={place} />
-          {place.lacks.length > 0 && place.state !== 'retired' && <Lacks place={place} />}
+          {place.near[0] && <MaybeSame other={place.near[0]} edit={edit} />}
+          {place.lacks.length > 0 && kept && <Lacks place={place} edit={edit} check={located ? check : undefined} />}
           {own && (
             <TrustStrip
               parking={spot?.kind ?? null}
@@ -88,15 +101,75 @@ function OnePlace({ place }: { place: PlaceView }) {
           )}
           <Badges place={place} />
           {located && <MapView label={copy.mapOf(place.name)} pins={pins} />}
-          {own && <Parking spots={place.spots} />}
+          {own && <Parking place={place} edit={edit} />}
           {place.walks.length > 0 && <Walks place={place} />}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          {own && <Facts place={place} />}
+          {own && <Facts place={place} edit={edit} check={place.lacks.length === 0 && kept ? check : undefined} />}
           {place.sources.length > 0 && <Sources place={place} />}
+          {kept && (
+            <ListGroup label={copy.offList}>
+              <ListRow icon={Layers2} title={copy.same} about={copy.sameAbout} onPress={() => edit({ sheet: 'merge' })} />
+              <ListRow icon={Undo2} title={copy.retire} about={copy.retireAbout} onPress={() => edit({ sheet: 'retire' })} />
+            </ListGroup>
+          )}
         </div>
       </div>
+      {editing && <EditSheet editing={editing} place={place} pins={pins} onClose={() => edit(null)} />}
+      {check.data && <CheckSheet result={check.data} onClose={check.reset} />}
     </Screen>
+  )
+}
+
+function EditSheet({ editing, place, pins, onClose }: { editing: Editing; place: PlaceView; pins: readonly MapPin[]; onClose: () => void }) {
+  const shared = { place, onClose }
+  switch (editing.sheet) {
+    case 'words':
+      return <WordsSheet {...shared} />
+    case 'location':
+      return <LocationSheet {...shared} />
+    case 'parking':
+      return <AddSpotSheet {...shared} others={pins} />
+    case 'access':
+      return <AccessSheet {...shared} />
+    case 'dogs':
+      return <DogsSheet {...shared} />
+    case 'walk-m':
+      return <WalkSheet {...shared} />
+    case 'way-in':
+      return <WayInSheet {...shared} spot={editing.spot} others={pins} />
+    case 'merge':
+      return <MergeSheet {...shared} first={editing.first} />
+    case 'retire':
+      return <RetireSheet {...shared} />
+  }
+}
+
+/** Another place stands close by under a different name. Only the owner can say whether it is this one. */
+function MaybeSame({ other, edit }: { other: PlaceView['near'][number]; edit: Edit }) {
+  return (
+    <Notice>
+      {copy.maybeSame(other.name, distance(other.distance_m))}
+      <div className="mt-3 flex flex-wrap gap-2.5">
+        <Button onClick={() => edit({ sheet: 'merge', first: other })}>{copy.isSame}</Button>
+        <ButtonLink kind="quiet" to={`/places/${other.id}`}>
+          {copy.look}
+        </ButtonLink>
+      </div>
+    </Notice>
+  )
+}
+
+function BringBack({ place }: { place: PlaceView }) {
+  const change = useChangePlace(place.id)
+  const toast = useToast()
+  return (
+    <>
+      <Button icon={Undo2} busy={change.isPending} onClick={() => change.mutate(changes.bringBack(), { onSuccess: () => toast({ text: copy.broughtBack }) })}>
+        {copy.bringBack}
+      </Button>
+      {change.isError && <span>{change.error.message}</span>}
+    </>
   )
 }
 
@@ -106,11 +179,10 @@ function Standing({ place }: { place: PlaceView }) {
     return (
       <Notice tone="stop">
         {copy.retired[place.retired_reason]}
-        {place.merged_into && (
-          <div className="mt-3 flex">
-            <ButtonLink to={`/places/${place.merged_into.id}`}>{copy.goTo(place.merged_into.name)}</ButtonLink>
-          </div>
-        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          {place.merged_into && <ButtonLink to={`/places/${place.merged_into.id}`}>{copy.goTo(place.merged_into.name)}</ButtonLink>}
+          <BringBack place={place} />
+        </div>
       </Notice>
     )
   }
@@ -143,40 +215,73 @@ function Badges({ place }: { place: PlaceView }) {
   )
 }
 
-function Lacks({ place }: { place: PlaceView }) {
+type Check = ReturnType<typeof useCheckPlace>
+
+/** "Check it now". What it found opens in a sheet of its own. */
+function CheckNow({ check }: { check: Check }) {
+  return (
+    <>
+      {check.isError && <Notice tone="stop">{check.error.message}</Notice>}
+      <Button wide icon={Radar} busy={check.isPending} onClick={() => check.mutate()}>
+        {copy.check}
+      </Button>
+    </>
+  )
+}
+
+/** Each thing it lacks is a button that settles it. */
+function Lacks({ place, edit, check }: { place: PlaceView; edit: Edit; check?: Check }) {
   return (
     <Card label={copy.lacksTitle}>
       <div className="flex flex-col gap-1.5">
         <SectionTitle>{copy.lacksTitle}</SectionTitle>
         <p className="m-0 text-body text-soft">{copy.lacksLead}</p>
       </div>
-      <ul className="m-0 grid list-none gap-4 p-0 desk:grid-cols-2 desk:gap-x-6">
+      <ul className="m-0 grid list-none gap-3 p-0">
         {place.lacks.map((lack) => (
-          <li key={lack} className="flex items-start gap-3.5">
-            <CircleDashed aria-hidden size={26} strokeWidth={2} className="mt-0.5 shrink-0 text-care" />
-            <span className="flex min-w-0 flex-col">
-              <span className="text-lead font-semibold">{copy.lacks[lack].title}</span>
-              <span className="text-body text-soft">{copy.lacks[lack].about}</span>
-            </span>
+          <li key={lack}>
+            <button
+              type="button"
+              // A spot, a rule or a size of a place that is nowhere yet has to wait for the pin.
+              disabled={lack === 'parking' && place.lat === null}
+              onClick={() => edit({ sheet: lack })}
+              className="press glass-inner flex w-full items-center gap-3.5 rounded-control px-4 py-3 text-left text-ink disabled:opacity-60"
+            >
+              <CircleDashed aria-hidden size={26} strokeWidth={2} className="shrink-0 text-care" />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-lead font-semibold">{copy.lacks[lack].title}</span>
+                <span className="text-body text-soft">{lack === 'parking' && place.lat === null ? copy.pinFirst : copy.lacks[lack].about}</span>
+              </span>
+              {!(lack === 'parking' && place.lat === null) && <Plus aria-hidden size={24} strokeWidth={2.2} className="shrink-0 text-beam-ink" />}
+            </button>
           </li>
         ))}
       </ul>
+      {check && <CheckNow check={check} />}
     </Card>
   )
 }
 
-function Parking({ spots }: { spots: readonly PlaceSpot[] }) {
+function Parking({ place, edit }: { place: PlaceView; edit: Edit }) {
+  const kept = place.state !== 'retired'
   // The one a pick shows first, then the others that count, then the rest.
-  const order = [...spots].sort((a, b) => Number(b.shown) - Number(a.shown) || Number(b.counts) - Number(a.counts))
+  const order = [...place.spots].sort((a, b) => Number(b.shown) - Number(a.shown) || Number(b.counts) - Number(a.counts))
   return (
     <Card label={copy.parking}>
       <SectionTitle>{copy.parking}</SectionTitle>
       {order.length === 0 && <p className="m-0 text-lead text-soft">{copy.noParking}</p>}
       <ul className="m-0 flex list-none flex-col gap-5 p-0 [&>li+li]:border-t [&>li+li]:border-line [&>li+li]:pt-5">
         {order.map((spot) => (
-          <Spot key={spot.id} spot={spot} />
+          <Spot key={spot.id} spot={spot}>
+            {kept && <SpotActions place={place} spot={spot} edit={edit} />}
+          </Spot>
         ))}
       </ul>
+      {kept && place.lat !== null && (
+        <Button wide icon={Plus} onClick={() => edit({ sheet: 'parking' })}>
+          {copy.addSpot}
+        </Button>
+      )}
     </Card>
   )
 }
@@ -190,7 +295,41 @@ function Line({ icon: Icon, children }: { icon?: LucideIcon; children: ReactNode
   )
 }
 
-function Spot({ spot }: { spot: PlaceSpot }) {
+/** What the owner can say about a spot. The one that would make it count comes first. */
+function SpotActions({ place, spot, edit }: { place: PlaceView; spot: PlaceSpot; edit: Edit }) {
+  const change = useChangePlace(place.id)
+  const toast = useToast()
+  const say = (what: PlaceChange) => change.mutate(what, { onSuccess: () => toast({ text: copy.saved }) })
+  return (
+    <>
+      {!spot.counts && (
+        <Button wide icon={CircleCheck} busy={change.isPending} onClick={() => say(changes.spot(spot.id, { state: 'works' }))}>
+          {copy.spotWorks}
+        </Button>
+      )}
+      <div className="-ml-4 flex flex-wrap">
+        {spot.counts && !spot.shown && (
+          <Button kind="quiet" onClick={() => say(changes.spot(spot.id, { preferred: true }))}>
+            {copy.spotPrefer}
+          </Button>
+        )}
+        {spot.state !== 'gone' && (
+          <>
+            <Button kind="quiet" onClick={() => edit({ sheet: 'way-in', spot })}>
+              {spot.entrance_lat === null ? copy.setWayIn : copy.changeWayIn}
+            </Button>
+            <Button kind="quiet" onClick={() => say(changes.spot(spot.id, { state: 'gone' }))}>
+              {copy.spotNotThere}
+            </Button>
+          </>
+        )}
+      </div>
+      {change.isError && <Notice tone="stop">{change.error.message}</Notice>}
+    </>
+  )
+}
+
+function Spot({ spot, children }: { spot: PlaceSpot; children?: ReactNode }) {
   const { words, icon, tone } = spotStanding(spot)
   return (
     <li className="flex flex-col gap-2.5">
@@ -204,9 +343,10 @@ function Spot({ spot }: { spot: PlaceSpot }) {
       {spot.entrance_lat !== null && <Line icon={DoorOpen}>{copy.wayInAt(spot.entrance_note)}</Line>}
       {spot.note && <Line>{spot.note}</Line>}
       <p className="m-0 text-note text-dim">
-        <EvidenceLink evidence={spot} />
+        <EvidenceLink evidence={{ ...spot, source: spot.said_by }} />
       </p>
       <CopyText label={copy.point} text={pointText(spot.lat, spot.lon)} />
+      {children}
     </li>
   )
 }
@@ -221,34 +361,40 @@ function EvidenceLink({ evidence }: { evidence: PlaceEvidence }) {
   )
 }
 
-function factsOf(place: PlaceView): Fact[] {
+function factsOf(place: PlaceView, edit: Edit): Fact[] {
   const { evidence } = place
-  const fact = (label: string, value: string, from: PlaceEvidence | null, note?: string | null): Fact => ({
+  const fact = (label: string, value: string, from: PlaceEvidence | null, change?: { sheet: Lack; note?: string | null }): Fact => ({
     label,
     value: (
-      <>
-        {value}
-        {(note ?? from?.evidence_note) && <span className="block text-body font-normal text-soft">{note ?? from?.evidence_note}</span>}
-      </>
+      <span className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          {value}
+          {(change?.note ?? from?.evidence_note) && <span className="block text-body font-normal text-soft">{change?.note ?? from?.evidence_note}</span>}
+        </span>
+        {change && place.state !== 'retired' && <IconButton icon={Pencil} kind="quiet" className="-mt-5 -mr-2" label={copy.change(label.toLowerCase())} onClick={() => edit({ sheet: change.sheet })} />}
+      </span>
     ),
     source: from ? saidBy(from) : undefined,
     href: from?.evidence_url ?? undefined,
   })
+  /** What it lacks has its own list, so it is not said twice. */
+  const known = (lack: Lack, one: Fact) => (place.lacks.includes(lack) && place.state !== 'retired' ? [] : [one])
   return [
-    ...(place.lat !== null && place.lon !== null ? [fact(copy.location, pointText(place.lat, place.lon), evidence.location)] : []),
-    fact(uiCopy.access, uiCopy.accessValues[place.access], evidence.access),
-    fact(uiCopy.dogs, uiCopy.dogsValues[place.dogs], evidence.dogs, place.dogs_note),
-    fact(copy.walking, place.walk_m === null ? uiCopy.notKnown : copy.walkSize(distance(place.walk_m)), evidence['walk-m']),
-    fact(uiCopy.isolated, copy.isolatedAnswers[place.isolated], evidence.isolated),
+    ...(place.lat !== null && place.lon !== null ? [fact(copy.location, pointText(place.lat, place.lon), evidence.location, { sheet: 'location' })] : []),
+    ...known('access', fact(uiCopy.access, uiCopy.accessValues[place.access], evidence.access, { sheet: 'access' })),
+    ...known('dogs', fact(uiCopy.dogs, uiCopy.dogsValues[place.dogs], evidence.dogs, { sheet: 'dogs', note: place.dogs_note })),
+    ...known('walk-m', fact(copy.walking, place.walk_m === null ? uiCopy.notKnown : copy.walkSize(distance(place.walk_m)), evidence['walk-m'], { sheet: 'walk-m' })),
+    ...(evidence.isolated ? [fact(uiCopy.isolated, copy.isolatedAnswers[place.isolated], evidence.isolated)] : []),
     ...(place.land_kind ? [{ label: copy.land, value: copy.landKinds[place.land_kind] }] : []),
   ]
 }
 
-function Facts({ place }: { place: PlaceView }) {
+function Facts({ place, edit, check }: { place: PlaceView; edit: Edit; check?: Check }) {
   return (
     <Card label={copy.facts}>
       <SectionTitle>{copy.facts}</SectionTitle>
-      <FactList facts={factsOf(place)} />
+      <FactList facts={factsOf(place, edit)} />
+      {check && <CheckNow check={check} />}
     </Card>
   )
 }

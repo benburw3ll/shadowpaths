@@ -5,6 +5,7 @@ import type { PlaceCounts, PlaceEvidence, PlaceView } from '../../../shared/cont
 import { PICKABLE_SQL, SHOWN_SPOT_ID_SQL, WALKED_SQL, isUsableSpot } from '../../core/pickable.ts'
 import { lacksOf, loadPlace } from '../../core/places.ts'
 import type { Db, RowOf } from '../../core/writes.ts'
+import { doublesOf, maybeDoubles } from './near.ts'
 
 /** The rows behind a place's facts, newest first. A place that is checked for years has more. */
 const CHECKS_READ = 300
@@ -30,6 +31,7 @@ export async function placeView(db: Db, id: string): Promise<PlaceView | null> {
   ])
   if (draft === null || rule === null) return null
   const { place, spots } = draft
+  const near = place.state === 'retired' ? [] : await doublesOf(db, place)
 
   /** The newest row of a fact that says what is in force, from whoever's word is in force. */
   const find = (fact: CheckFact, wanted: { value?: string; source?: string | null; not?: string; spot?: string }): Check | undefined => {
@@ -38,6 +40,8 @@ export async function placeView(db: Db, id: string): Promise<PlaceView | null> {
   }
   /** A fact whose source and day are columns of the place. */
   const held = (fact: 'access' | 'dogs', source: string | null, at: string | null): PlaceEvidence | null => (source === null || at === null ? null : { source, checked_at: at, ...evidenceOf(find(fact, { value: place[fact], source })) })
+  /** Behind a spot's reach: the owner's or a card's word once it is confirmed, else its own source's. */
+  const reachOf = (spot: (typeof spots)[number]) => find('reach', { value: spot.reach, spot: spot.id, source: spot.reach === 'confirmed' ? null : spot.source })
   const fromRow = (row: Check | undefined): PlaceEvidence | null => (row === undefined ? null : { source: row.source, checked_at: row.checked_at, ...evidenceOf(row) })
 
   return {
@@ -76,7 +80,8 @@ export async function placeView(db: Db, id: string): Promise<PlaceView | null> {
       checked_at: spot.checked_at,
       counts: isUsableSpot(spot),
       shown: spot.id === rule.shown,
-      ...evidenceOf(find('reach', { value: spot.reach, spot: spot.id })),
+      said_by: reachOf(spot)?.source ?? spot.source,
+      ...evidenceOf(reachOf(spot)),
     })),
     evidence: {
       location: place.lat === null || place.lon === null ? null : fromRow(find('location', { value: `${place.lat.toFixed(5)},${place.lon.toFixed(5)}` })),
@@ -87,6 +92,7 @@ export async function placeView(db: Db, id: string): Promise<PlaceView | null> {
     },
     sources: sources.results.map((source) => ({ ...source, url: webAddress(source.url) })),
     walks: walks.results,
+    near,
     lacks: lacksOf(draft),
     pickable: rule.pickable === 1,
   }
@@ -94,7 +100,8 @@ export async function placeView(db: Db, id: string): Promise<PlaceView | null> {
 
 /** How many places there are, by state, tag and source. What is retired is only counted as that. */
 export async function placeCounts(db: Db): Promise<PlaceCounts> {
-  const [states, tags, sources] = await Promise.all([
+  const [doubles, states, tags, sources] = await Promise.all([
+    maybeDoubles(db),
     db.prepare(`SELECT p.state, count(*) AS n, sum(${WALKED_SQL}) AS walked FROM places p GROUP BY p.state`).bind().all<{ state: keyof PlaceCounts['states']; n: number; walked: number }>(),
     db
       .prepare(
@@ -114,7 +121,7 @@ export async function placeCounts(db: Db): Promise<PlaceCounts> {
       .bind()
       .all<PlaceCounts['sources'][number]>(),
   ])
-  const counts: PlaceCounts = { states: { unlocated: 0, candidate: 0, checked: 0, retired: 0 }, walked: 0, tags: tags.results, sources: sources.results }
+  const counts: PlaceCounts = { states: { unlocated: 0, candidate: 0, checked: 0, retired: 0 }, walked: 0, doubles: doubles.length, tags: tags.results, sources: sources.results }
   for (const { state, n, walked } of states.results) {
     counts.states[state] = n
     if (state !== 'retired') counts.walked += walked

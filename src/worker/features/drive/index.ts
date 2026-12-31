@@ -5,6 +5,8 @@ import { loadSettings } from '../../lib/settings.ts'
 import { type DriveTimeSeam, driveServiceOf } from '../../seams/drive-time/index.ts'
 import { drivesOrEstimates } from './estimate.ts'
 
+export { driveStatus } from './batch.ts'
+
 /**
  * Minutes of driving from a start point to points that are not parking spots yet, in the same
  * order, in one call to the service for all of them. It writes nothing. A point the service has no

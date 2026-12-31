@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { placeId } from '../../../../fixtures/sample-county/index.ts'
+import { app, call, signedInEnv, tokenWith } from '../../../../tests/worker/app.ts'
+import { type env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
+import { type CardAnswers, PlaceSearchAnswer, type WalkInput, WalkPlace, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
+import { newId } from '../../../shared/ids.ts'
+import { PICKABLE_SQL } from '../../core/pickable.ts'
+import type { SpotRow } from '../../core/places.ts'
+
+const MILL = placeId('Example Mill Ruins')
+
+const card = (over: Partial<CardAnswers> = {}): CardAnswers => ({ rating: 'loved', parking: 'as-described', people: 'empty', access_problem: false, would_come_back: true, note: 'Owls in the wheel pit.', ...over })
+const walk = (over: Partial<WalkInput> = {}): WalkInput => ({ walked_on: '2026-12-20', place_id: MILL, new_place: null, parking_spot_id: null, card: card(), ...over })
+const put = (id: string, body: unknown) => call(`/api/v1/walks/${id}`, { method: 'PUT', json: body })
+const saved = async (id: string, body: WalkInput) => {
+  const response = await put(id, body)
+  expect(response.status, await response.clone().text()).toBe(200)
+  return WalkSaved.parse(await response.json())
+}
+const counts = async () => (await rowsOf<{ walks: number; cards: number; places: number; checks: number }>('SELECT (SELECT count(*) FROM walks) AS walks, (SELECT count(*) FROM cards) AS cards, (SELECT count(*) FROM places) AS places, (SELECT count(*) FROM checks) AS checks'))[0]!
+const pickable = async (id: string) => (await rowsOf<{ yes: number }>(`SELECT ${PICKABLE_SQL} AS yes FROM places p WHERE p.id = ?`, id))[0]!.yes === 1
+const spotsOf = (id: string) => rowsOf<SpotRow>('SELECT * FROM parking_spots WHERE place_id = ? ORDER BY id', id)
+
+beforeEach(() => loadSample({ home: true }))
+
+describe('logging a walk', () => {
+  it('stores the walk and its card once, however often it is sent', async () => {
+    const [spot] = await spotsOf(MILL)
+    const [id, before] = [newId(), await counts()]
+    const body = walk({ parking_spot_id: spot!.id })
+    const first = await saved(id, body)
+    expect(first.walk).toMatchObject({ id, walked_on: '2026-12-20', origin: 'log', memo: null, place: { id: MILL, name: 'Example Mill Ruins', tag: 'abandoned' }, parking_spot: { id: spot!.id, kind: 'pull-off' }, card: body.card })
+
+    const after = await counts()
+    expect(after).toMatchObject({ walks: before.walks + 1, cards: before.cards + 1, places: before.places })
+    expect((await saved(id, body)).walk).toEqual(first.walk)
+    expect(await counts()).toEqual(after)
+    expect(WalkView.parse(await (await call(`/api/v1/walks/${id}`)).json())).toEqual(first.walk)
+  })
+
+  it('takes the rating alone, and an answer given later', async () => {
+    const id = newId()
+    const quick = card({ parking: null, people: null, access_problem: null, would_come_back: null, note: null })
+    expect((await saved(id, walk({ card: quick }))).walk.card).toEqual(quick)
+    expect((await saved(id, walk({ walked_on: '2026-12-19', card: { ...quick, people: 'a-few', note: '  ' } }))).walk).toMatchObject({ walked_on: '2026-12-19', card: { ...quick, people: 'a-few' } })
+    expect(await rowsOf('SELECT id FROM walks WHERE id = ?', id)).toHaveLength(1)
+  })
+
+  it('refuses a card with no rating or with an answer left out, and a walk that makes no sense', async () => {
+    const before = await counts()
+    const { rating: _rating, ...unrated } = card()
+    const { people: _people, ...short } = card()
+    const trestleSpot = (await spotsOf(placeId('Exampleton Trestle')))[0]!.id
+    const bad: [string, unknown, number][] = [
+      ['no rating', { ...walk(), card: unrated }, 400],
+      ['an answer left out', { ...walk(), card: short }, 400],
+      ['no place', walk({ place_id: null }), 400],
+      ['two places', walk({ new_place: { id: newId(), name: 'Sample Weir', at: null } }), 400],
+      ['no day', walk({ walked_on: null }), 400],
+      ['a day that has not come', walk({ walked_on: '2999-01-01' }), 400],
+      ["another place's spot", walk({ parking_spot_id: trestleSpot }), 400],
+      ['a place that is not there', walk({ place_id: newId() }), 404],
+    ]
+    for (const [why, body, status] of bad) expect((await put(newId(), body)).status, why).toBe(status)
+    expect((await put('not-an-id', walk())).status).toBe(404)
+    expect(await counts()).toEqual(before)
+  })
+})
+
+describe('somewhere new', () => {
+  it('is unlocated by its name alone and a candidate with a pin, on the owner\'s word, and no pick', async () => {
+    for (const [at, state] of [[null, 'unlocated'], [{ lat: 30.61, lon: -39.52 }, 'candidate']] as const) {
+      const place = { id: newId(), name: 'Sample Weir', at }
+      const { walk: view } = await saved(newId(), walk({ place_id: null, new_place: place }))
+      expect(view.place).toMatchObject({ id: place.id, name: 'Sample Weir', state, lat: at?.lat ?? null })
+      expect(await rowsOf('SELECT source, access FROM places WHERE id = ?', place.id)).toEqual([{ source: 'owner', access: 'unknown' }])
+      expect(await pickable(place.id)).toBe(false)
+    }
+  })
+})
+
+describe('taking a walk back', () => {
+  it('removes the walk, its card, and a place that came with it', async () => {
+    const before = await counts()
+    const [known, fresh] = [newId(), newId()]
+    await saved(known, walk({ card: card({ parking: null, people: null, access_problem: null }) }))
+    await saved(fresh, walk({ place_id: null, new_place: { id: newId(), name: 'Sample Weir', at: { lat: 30.61, lon: -39.52 } }, card: card({ people: null }) }))
+    // The second time finds nothing to do.
+    for (const id of [known, fresh, fresh]) expect((await call(`/api/v1/walks/${id}`, { method: 'DELETE' })).status).toBe(200)
+    expect(await counts()).toMatchObject({ walks: before.walks, cards: before.cards, places: before.places })
+    expect((await call(`/api/v1/walks/${fresh}`)).status).toBe(404)
+  })
+
+  it('leaves a walk from the seed where it is', async () => {
+    const [seed] = await rowsOf<{ id: string }>(`SELECT id FROM walks WHERE origin = 'seed' LIMIT 1`)
+    expect((await call(`/api/v1/walks/${seed!.id}`, { method: 'DELETE' })).status).toBe(422)
+    expect(await rowsOf('SELECT id FROM walks WHERE id = ?', seed!.id)).toHaveLength(1)
+  })
+})
+
+describe('finding the place', () => {
+  const search = async (name: string) => PlaceSearchAnswer.parse(await (await call('/api/v1/walks/place-search', { method: 'POST', json: { name } })).json()).places
+
+  it('answers with places that are not retired, each with the spots a person can walk from', async () => {
+    const [mill, ...rest] = await search('mill ruins')
+    expect(rest).toEqual([])
+    // The lot on the far bank is near, and no way on foot joins it.
+    expect(mill).toMatchObject({ id: MILL, walks: 0, last_logged_at: null, spots: [{ kind: 'pull-off' }] })
+    expect((await search('Fixture Brickworks'))[0]!.spots.map((spot) => spot.preferred)).toEqual([true, false])
+    expect(await search('Test Strip Pit')).toEqual([])
+    expect((await search('sample')).length).toBeLessThanOrEqual(10)
+  })
+
+  it('finds the one place an old id turned out to be', async () => {
+    const place = WalkPlace.parse(await (await call(`/api/v1/walks/places/${placeId('Testbury Quarry')}`)).json())
+    expect(place.name).toBe('Testbury Quarry Pond')
+    expect((await call(`/api/v1/walks/places/${newId()}`)).status).toBe(404)
+  })
+})
+
+describe('what the owner typed stays private', () => {
+  it('is in no address, no log line and no error', async () => {
+    const lines: string[] = []
+    const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.map(String).join(' '))))
+    const secret = walk({ place_id: null, new_place: { id: newId(), name: 'Sample Weir', at: { lat: 30.61, lon: -39.52 } } })
+    const answers = [await put(newId(), secret), await put(newId(), { ...secret, walked_on: 'Owls' }), await put('Sample Weir', secret)]
+    // The database refuses: the fault is one nobody foresaw.
+    const DB = {
+      prepare() {
+        throw new Error('D1_ERROR near "Sample Weir": Owls in the wheel pit.')
+      },
+    }
+    const headers = { 'Cf-Access-Jwt-Assertion': await tokenWith(), 'content-type': 'application/json' }
+    answers.push(await app.fetch(new Request(`http://localhost/api/v1/walks/${newId()}`, { method: 'PUT', headers, body: JSON.stringify(secret) }), { ...signedInEnv, DB: DB as unknown as typeof env.DB }))
+    for (const spy of spies) spy.mockRestore()
+
+    expect(answers.map((response) => response.status)).toEqual([200, 400, 404, 500])
+    expect(lines, 'the unforeseen fault is logged, by its kind alone').toHaveLength(1)
+    const said = [...lines, ...(await Promise.all(answers.slice(1).map((response) => response.text())))].join('\n')
+    expect(said).not.toMatch(/weir|owls|30\.61|39\.52/i)
+  })
+})

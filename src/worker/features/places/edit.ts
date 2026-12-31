@@ -6,6 +6,7 @@ import { findDuplicate } from '../../core/duplicates.ts'
 import { type PlaceMove, PlaceRuleError, bringBack, changePlace, createPlace, describePlace, mergePlaces, preferSpot, putSpot, recheckState, retire, setFact, tagPlace, untagPlace, writesOf } from '../../core/places.ts'
 import { type Db, applyWrites } from '../../core/writes.ts'
 import { badRequest, conflict, notFound } from '../../lib/errors.ts'
+import { refuseTwin } from './near.ts'
 
 const by = (at: string, note?: string | null) => ({ source: 'owner', checked_at: at, evidence_note: note ?? null })
 
@@ -48,7 +49,11 @@ export async function editPlace(db: Db, id: string, edit: EditPlace, at: string)
     moves.push((draft) => describePlace(draft, { name, summary: summary === '' ? null : summary, standout }, { source: 'owner', at }))
   }
   if (tags !== undefined) moves.push(await tagMove(db, id, tags, at))
-  if (point) moves.push((draft) => setFact(draft, { fact: 'location', value: point, ...by(at, 'A pin the owner dropped.') }))
+  if (point) {
+    const known = name ?? (await db.prepare('SELECT name FROM places WHERE id = ?').bind(id).first<{ name: string }>())?.name
+    if (known !== undefined) await refuseTwin(db, { id, name: known }, point)
+    moves.push((draft) => setFact(draft, { fact: 'location', value: point, ...by(at, 'A pin the owner dropped.') }))
+  }
   if (walk_m !== undefined) moves.push((draft) => setFact(draft, { fact: 'walk-m', value: walk_m, ...by(at) }))
   if (access) moves.push((draft) => setFact(draft, { fact: 'access', value: access.value, ...by(at, access.note) }))
   if (dogs) moves.push((draft) => setFact(draft, { fact: 'dogs', value: dogs.value, note: dogs.note || null, ...by(at) }))
@@ -86,8 +91,13 @@ export async function editSpot(db: Db, id: string, spotId: string, edit: EditSpo
   if (state === 'gone') moves.push((draft) => setFact(draft, { fact: 'parking', spot_id: spotId, value: 'gone', ...by(at) }))
   if (preferred) moves.push((draft) => preferSpot(draft, spotId, at))
   if (way_in !== undefined) {
-    // How a person walks from the spot stays what it was: only where the walk starts is new.
-    moves.push((draft) => setFact(draft, { fact: 'reach', spot_id: spotId, value: draft.spots.find((spot) => spot.id === spotId)!.reach, way_in: way_in && { ...way_in, note: way_in.note || null }, ...by(at, 'The owner set the way in.') }))
+    moves.push((draft) => {
+      const { reach } = draft.spots.find((spot) => spot.id === spotId)!
+      // Whoever says where the walk starts knows that it can be walked. Only a `confirmed` spot keeps
+      // its way in when its own source is read again.
+      const value = way_in && reach !== 'unknown' ? 'confirmed' : reach
+      return setFact(draft, { fact: 'reach', spot_id: spotId, value, way_in: way_in && { ...way_in, note: way_in.note || null }, ...by(at, 'The owner set the way in.') })
+    })
   }
   await change(db, id, at, moves)
 }

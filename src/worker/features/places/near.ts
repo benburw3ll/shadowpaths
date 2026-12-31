@@ -1,9 +1,11 @@
 // Places close to each other under different names. They stay two until the owner says they are one
-// (docs/adr/0004, decision 4).
+// (docs/adr/0004, decision 4). Under one name they are one place, so a pin may not make a second.
+import type { LatLon } from '../../../shared/contracts/core.ts'
 import type { PlaceView } from '../../../shared/contracts/places.ts'
-import { NEAR_M, maybeDuplicate, placesNear } from '../../core/duplicates.ts'
+import { NEAR_M, likeNames, maybeDuplicate, placesNear } from '../../core/duplicates.ts'
 import { boxAround } from '../../core/geo.ts'
 import type { Db } from '../../core/writes.ts'
+import { conflict } from '../../lib/errors.ts'
 
 interface Pair {
   id: string
@@ -36,6 +38,18 @@ export async function maybeDoubles(db: Db): Promise<string[]> {
     if (maybeDuplicate({ name, lat, lon, refs: [] }, { name: other_name, lat: other_lat, lon: other_lon, refs: [] })) ids.add(id).add(other_id)
   }
   return [...ids]
+}
+
+/**
+ * Refuses a pin beside another place of the same name, before it is written. That place may be out
+ * for good, and the same one must not come back under another id (hard rule 6). What was merged into
+ * this very place is no other place.
+ */
+export async function refuseTwin(db: Db, place: { id: string; name: string }, point: LatLon): Promise<void> {
+  const twins = (await placesNear(db, point, NEAR_M)).filter((other) => other.id !== place.id && other.merged_into_id !== place.id && likeNames(place.name, other.name))
+  if (twins.length === 0) return
+  const out = twins.every((twin) => twin.state === 'retired' && twin.merged_into_id === null)
+  throw conflict(out ? 'That place is in the list already, and it is retired.' : 'That place is in the list already. Merge the two instead.')
 }
 
 /** What stands close to one place under another name, the nearest first. */

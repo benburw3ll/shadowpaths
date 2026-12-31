@@ -3,7 +3,7 @@ import { placeId } from '../../../../fixtures/sample-county/index.ts'
 import { call } from '../../../../tests/worker/app.ts'
 import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { PlaceCounts, PlaceSearchAnswer, PlaceView } from '../../../shared/contracts/places.ts'
-import { changePlace, setFact } from '../../core/places.ts'
+import { changePlace, putSpot, setFact } from '../../core/places.ts'
 
 const AT = '2026-12-30T09:00:00.000Z'
 /** A point of Sample County with nothing near it. */
@@ -66,6 +66,27 @@ describe("the owner's word on a place of the list", () => {
     expect(PlaceView.parse(await (await call(`/api/v1/places/${id}`)).json())).toMatchObject({ dogs: 'banned', dogs_note: 'A new sign.', walk_m: 800, pickable: false })
   })
 
+  it('keeps the way in when the data set the spot came from is read again', async () => {
+    const id = placeId('Example Mill Ruins')
+    const fromMap = { lat: 30.5629, lon: -39.4128, kind: 'lot', reach: 'routed', walk_to_place_m: 90, source: 'osm', source_ref: 'way/90' } as const
+    await changePlace(env.DB, id, AT, (draft) => putSpot(draft, { ...fromMap, checked_at: AT }))
+    const [spot] = await rowsOf<{ id: string }>(`SELECT id FROM parking_spots WHERE place_id = '${id}' AND source_ref = 'way/90'`)
+    const wayIn = { lat: 30.5631, lon: -39.4124, note: 'The gap in the hedge.' }
+    await done('PATCH', `/${id}/parking-spots/${spot!.id}`, { way_in: wayIn })
+    await changePlace(env.DB, id, AT, (draft) => putSpot(draft, { ...fromMap, checked_at: '2027-02-01T00:00:00.000Z' }))
+    const place = PlaceView.parse(await (await call(`/api/v1/places/${id}`)).json())
+    expect(place.spots.find((one) => one.id === spot!.id)).toMatchObject({ reach: 'confirmed', counts: true, entrance_lat: wayIn.lat, entrance_lon: wayIn.lon, entrance_note: wayIn.note })
+  })
+
+  it('takes a place off the picks when its pin moves away from its parking', async () => {
+    const id = placeId('Example Mill Ruins')
+    const near = await done('PATCH', `/${id}`, { point: { lat: 30.5635, lon: -39.4121 } })
+    expect(near).toMatchObject({ state: 'checked', pickable: true })
+    const far = await done('PATCH', `/${id}`, { point: POINT })
+    expect(far).toMatchObject({ state: 'candidate', lacks: ['parking'], pickable: false })
+    expect(far.spots.every((spot) => spot.reach === 'unknown' && !spot.counts)).toBe(true)
+  })
+
   it('retires a private place for good: no pull, no card and no edit brings it back', async () => {
     const id = placeId('Example Mill Ruins')
     expect(await done('PATCH', `/${id}`, { access: { value: 'private', note: 'Posted at the gate.' } })).toMatchObject({ state: 'retired', retired_reason: 'private', pickable: false })
@@ -81,6 +102,29 @@ describe("the owner's word on a place of the list", () => {
     expect((await send('PATCH', `/${id}`, { tags: ['ruins', 'no-such-tag'] })).status).toBe(400)
     expect((await send('PATCH', `/${id}/parking-spots/${placeId('Demo Kiln Row')}`, { state: 'works' })).status).toBe(404)
     expect((await send('POST', `/${placeId('Mock Schoolhouse')}/parking-spots`, { ...POINT, kind: 'lot' })).status).toBe(409)
+  })
+})
+
+describe('a pin beside a place of the same name', () => {
+  const pinned = (id: string, more = {}) => send('PATCH', `/${id}`, { point: { ...POINT, lat: 30.9104 }, ...more })
+
+  it('is refused, so what is private or in the list already does not come back as a new one', async () => {
+    const { id: first } = await done('POST', '', { name: 'Demo Signal Box', point: POINT })
+    const { id: second } = await done('POST', '', { name: 'The Demo Signal-Box' })
+    expect((await pinned(second)).status).toBe(409)
+    await done('PATCH', `/${first}`, { access: { value: 'private', note: 'Posted at the gate.' } })
+    expect((await pinned(second)).status).toBe(409)
+    expect(await rowsOf(`SELECT state, lat FROM places WHERE id = '${second}'`)).toEqual([{ state: 'unlocated', lat: null }])
+    // It goes by the name the same change gives it.
+    expect((await pinned(second, { name: 'Mock Water Tower' })).status).toBe(200)
+  })
+
+  it('is taken when that place was merged into this one', async () => {
+    const { id: kept } = await done('POST', '', { name: 'Demo Signal Box', point: POINT })
+    const { id: other } = await done('POST', '', { name: 'Demo Signal Box' })
+    await done('PATCH', `/${other}`, { point: { ...POINT, lat: 30.95 } })
+    await done('POST', `/${other}/retire`, { reason: 'duplicate', into: kept })
+    expect((await send('PATCH', `/${kept}`, { point: { ...POINT, lat: 30.95 } })).status).toBe(200)
   })
 })
 

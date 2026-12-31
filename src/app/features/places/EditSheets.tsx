@@ -3,7 +3,7 @@
 import { MapPinCheckInside, Star } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { Access, Dogs, ParkingKind } from '../../../shared/contracts/core.ts'
-import type { PlaceSpot, PlaceView } from '../../../shared/contracts/places.ts'
+import type { EditPlace, PlaceSpot, PlaceView } from '../../../shared/contracts/places.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Card.tsx'
 import { Chip, ChipGroup } from '../../ui/Chip.tsx'
@@ -71,10 +71,18 @@ export function WordsSheet({ place, onClose }: SheetFor) {
   const [tags, setTags] = useState(place.tags.map((tag) => tag.slug))
   const [standout, setStandout] = useState(place.standout)
   const counts = usePlaceCounts()
+  const had = place.tags.map((tag) => tag.slug)
+  // Only what was changed is sent: the rest may be another's word, and stays that.
+  const edit: EditPlace = {
+    ...(name.trim() !== place.name && { name }),
+    ...(summary !== (place.summary ?? '') && { summary }),
+    ...((tags.length !== had.length || tags.some((slug) => !had.includes(slug))) && { tags }),
+    ...(standout !== place.standout && { standout }),
+  }
   return (
-    <SaveSheet place={place} onClose={onClose} title={copy.wordsTitle} change={name.trim() === '' ? null : changes.edit({ name, summary, tags, standout })}>
+    <SaveSheet place={place} onClose={onClose} title={copy.wordsTitle} change={name.trim() === '' || Object.keys(edit).length === 0 ? null : changes.edit(edit)}>
       <Field label={copy.name} value={name} onChange={setName} maxLength={200} autoComplete="off" />
-      <TextArea label={copy.summary} hint={copy.summaryHint} value={summary} onChange={setSummary} maxLength={500} />
+      <TextArea label={copy.summary} hint={copy.summaryHint} value={summary} onChange={setSummary} maxLength={4000} />
       {counts.data && (
         <ChipGroup label={copy.kind}>
           {counts.data.tags.map(({ slug, label }) => (

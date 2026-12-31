@@ -139,8 +139,8 @@ export type NewPlaceBody = z.infer<typeof NewPlaceBody>
 /** The body of `PATCH /api/v1/places/:id`. What is left out stays as it is. */
 export const EditPlace = z.object({
   name: Name.optional(),
-  /** Empty for none. */
-  summary: Line.optional(),
+  /** Empty for none. As long as a seed may give it (contracts/seed.ts). */
+  summary: z.string().trim().max(4000).optional(),
   /** All of them. Only a tag that has a row. */
   tags: z.array(TagSlug).max(24).optional(),
   point: LatLon.optional(),

@@ -82,9 +82,16 @@ test('the owner settles a fact and a parking spot in place', async ({ page }) =>
   await expect.poll(() => sent.length).toBe(3)
   expect(sent).toMatchObject([{ access: { value: 'walkable', note: 'A sign says so.' } }, { kind: 'street' }, { state: 'works' }])
 
+  // Only what was changed is sent, so words no one touched can't stand in the way of a new kind.
   await page.getByRole('button', { name: 'Change the name and kinds' }).click()
-  await expect(page.getByRole('dialog', { name: 'What is it?' }).getByRole('button', { name: 'Ruins' })).toHaveAttribute('aria-pressed', 'true')
+  const words = page.getByRole('dialog', { name: 'What is it?' })
+  await expect(words.getByRole('button', { name: 'Ruins' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(words.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await words.getByRole('button', { name: 'Quirky' }).click()
   await shot(page, WHERE, 'place-edit-words')
+  await words.getByRole('button', { name: 'Save' }).click()
+  await expect(words).toBeHidden()
+  expect(sent[3]).toEqual({ tags: [...place.tags.map((tag) => tag.slug), 'quirky'] })
 })
 
 test('"Check it now" shows the state and what is lacking, from the answer', async ({ page }) => {

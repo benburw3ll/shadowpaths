@@ -313,15 +313,15 @@ function SpotActions({ place, spot, edit }: { place: PlaceView; spot: PlaceSpot;
             {copy.spotPrefer}
           </Button>
         )}
+        {spot.counts && (
+          <Button kind="quiet" onClick={() => edit({ sheet: 'way-in', spot })}>
+            {spot.entrance_lat === null ? copy.setWayIn : copy.changeWayIn}
+          </Button>
+        )}
         {spot.state !== 'gone' && (
-          <>
-            <Button kind="quiet" onClick={() => edit({ sheet: 'way-in', spot })}>
-              {spot.entrance_lat === null ? copy.setWayIn : copy.changeWayIn}
-            </Button>
-            <Button kind="quiet" onClick={() => say(changes.spot(spot.id, { state: 'gone' }))}>
-              {copy.spotNotThere}
-            </Button>
-          </>
+          <Button kind="quiet" onClick={() => say(changes.spot(spot.id, { state: 'gone' }))}>
+            {copy.spotNotThere}
+          </Button>
         )}
       </div>
       {change.isError && <Notice tone="stop">{change.error.message}</Notice>}

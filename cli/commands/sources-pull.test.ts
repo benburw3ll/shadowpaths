@@ -271,6 +271,39 @@ describe('sources-pull wikidata and nrhp', () => {
     expect(said).toMatch(/nrhp +1 candidates, 1 checked/)
     expect(said).not.toMatch(NAMES)
   })
+
+  it('keeps a place only the register knows a candidate, until the land gives it an access and the map its parking', TIME, async () => {
+    const kiln = () => place('Kiln, Sample')
+    const spots = async () => rows('SELECT kind, reach FROM parking_spots WHERE place_id = ?', (await kiln()).id)
+    const pickable = () => rows(`SELECT p.name FROM places p WHERE ${PICKABLE_SQL} AND p.name = 'Kiln, Sample'`)
+    // Wikidata was never asked, so its listing is all there is.
+    await run('nrhp', 'zz')
+    const { id, lat, lon, ...first } = (await kiln()) as { id: string; lat: number; lon: number }
+    expect(await rows('SELECT source FROM place_sources WHERE place_id = ?', id)).toEqual([{ source: 'nrhp' }])
+    expect(first).toMatchObject({ state: 'candidate', access: 'unknown' })
+    expect(await spots()).toEqual([])
+
+    // It turns out to stand on open land. Nobody knows where to park yet, so it stays as it is.
+    const land = landPage([{ at: { lat, lon }, metres: 400, name: 'Sample Kiln Forest', kind: 'SRMA' }])
+    keep(zzExtract(), land)
+    await run('nrhp', 'zz')
+    expect(await kiln()).toMatchObject({ id, state: 'candidate', access: 'walkable', access_source: 'padus' })
+    expect(await pickable()).toEqual([])
+
+    // Then the map has a lot by it, and a path.
+    const by = (north: number, east: number) => at([north, east], { lat, lon })
+    const [lot, path] = [
+      { ref: 'node/-70', tags: { amenity: 'parking' }, shape: { type: 'point', at: by(60, 0) } },
+      { ref: 'way/-71', tags: { highway: 'path' }, shape: { type: 'line', along: [by(60, 0), by(0, 0), by(-300, 0)] } },
+    ] as const
+    keep(zzExtract([...zzMap, lot, path]), land)
+    await run('nrhp', 'zz')
+    expect(await kiln()).toMatchObject({ id, state: 'checked', access: 'walkable', access_source: 'padus' })
+    expect(await spots()).toMatchObject([{ kind: 'lot' }])
+    expect(await pickable()).toEqual([{ name: 'Kiln, Sample' }])
+    // The register itself never said whether anyone may enter, or where to park.
+    expect(await rows("SELECT 1 FROM checks WHERE place_id = ? AND source = 'nrhp' AND fact <> 'location'", id)).toEqual([])
+  })
 })
 
 describe('the day limit', () => {

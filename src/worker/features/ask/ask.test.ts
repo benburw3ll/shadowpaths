@@ -8,7 +8,8 @@ import type { SettingKey } from '../../../shared/settings/index.ts'
 import { newId } from '../../../shared/ids.ts'
 import { SHOWN_SPOT_ID_SQL } from '../../core/pickable.ts'
 import { applyWrites } from '../../core/writes.ts'
-import { settingWrite } from '../../lib/settings.ts'
+import { loadSettings, settingWrite } from '../../lib/settings.ts'
+import { FITS_MAX, findFits } from './find.ts'
 
 const HOME = SAMPLE_HOME.id
 const anAsk = (over: Partial<Ask> = {}): Ask => ({ version: 1, start_point_id: HOME, drive_min: 40, walk_min: 20, tags: [], isolated: false, ...over })
@@ -52,6 +53,33 @@ describe('the drive', () => {
     expect(answer.notes).toMatchObject({ too_few: true, estimates: true })
     expect(answer.notes.drives_todo).toBeGreaterThan(10)
     expect(answer.picks[0]!.drive_method).toBe('estimate')
+  })
+})
+
+/** Adds so many copies of a row, each a place of its own. `change` gives a column's value for copy number `n.i`. */
+async function copies(count: number, table: 'places' | 'parking_spots', id: string, change: Record<string, string>) {
+  const columns = (await rowsOf<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)).map(({ name }) => name)
+  await run(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ${table} (${columns.join(', ')}) SELECT ${columns.map((name) => change[name] ?? `t.${name}`).join(', ')} FROM ${table} t, n WHERE t.id = ?`,
+    count, id,
+  )
+}
+
+describe('a very long list', () => {
+  it('reads no more than it has to, and still finds what was asked for, what was walked and what is to be seen', async () => {
+    const [mill, spot] = [placeId('Example Mill Ruins'), fixtureId('spot', 1, 1)]
+    // None of the copies has a tag, and each is just the drive asked for.
+    const [place, parking] = ['1', '2'].map((kind) => `printf('01930000-000${kind}-7000-8000-9%011d', n.i)`) as [string, string]
+    await drives({ 'Fixture Tannery': 50, 'Sample County Rail Bed': 50, 'Demo Smokestack': 50 })
+    await copies(2100, 'places', mill, { id: place, name: "'Sample Ruin ' || n.i", source_ref: "'node/-9' || n.i" })
+    await copies(2100, 'parking_spots', spot, { id: parking, place_id: place, source_ref: "'node/-8' || n.i" })
+    await run("INSERT INTO drive_times (start_point_id, parking_spot_id, drive_min, method, computed_at) SELECT ?, id, 40, 'routed', '2026-12-01T12:00:00.000Z' FROM parking_spots WHERE id LIKE '01930000-0002-7000-8000-9%'", HOME)
+
+    expect(await findFits(env.DB, anAsk(), await loadSettings(env.DB))).toHaveLength(FITS_MAX)
+    expect((await answerTo()).picks).toHaveLength(3)
+    const answer = await answerTo({ tags: ['ruins'] })
+    expect([names(answer.picks), names(answer.already_been), names(answer.extras)]).toEqual([['Fixture Tannery'], [], ['Demo Smokestack']])
+    expect(names((await answerTo({ tags: ['rail-bed'] })).already_been)).toEqual(['Sample County Rail Bed'])
   })
 })
 

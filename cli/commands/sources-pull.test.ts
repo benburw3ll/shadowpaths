@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { at } from '../../fixtures/check/scene.ts'
-import { landPage, zzExtract, zzMap } from '../../fixtures/sources/index.ts'
+import { itemsAnswer, landPage, listingsPage, zzExtract, zzMap } from '../../fixtures/sources/index.ts'
 import type { SettingKey, SettingValue } from '../../src/shared/settings/index.ts'
 import { retire, writesOf } from '../../src/worker/core/places.ts'
+import { EXTRA_SQL, PICKABLE_SQL } from '../../src/worker/core/pickable.ts'
 import type { Write } from '../../src/worker/core/writes.ts'
 import { SEEDED_SETTINGS, SEEDED_TAGS } from '../../src/worker/db/seeded.ts'
 import { TABLE_NAMES } from '../../src/worker/db/schema/index.ts'
@@ -57,6 +58,8 @@ function keep(map = zzExtract(), land = landPage()): void {
   mkdirSync(join(checkout.privateDir, 'sources'), { recursive: true })
   writeFileSync(join(checkout.privateDir, 'sources', 'zz-latest.osm.pbf'), map)
   writeFileSync(join(checkout.privateDir, 'sources', 'padus-zz.ndjson'), `${land}\n`)
+  writeFileSync(join(checkout.privateDir, 'sources', 'nrhp-zz.ndjson'), `${listingsPage()}\n`)
+  rmSync(join(checkout.privateDir, 'sources', 'wikidata-zz.ndjson'), { force: true })
 }
 
 beforeAll(async () => {
@@ -176,6 +179,76 @@ describe('sources-pull padus', () => {
   })
 })
 
+describe('sources-pull wikidata and nrhp', () => {
+  const NAMES = /Example Mill|Mockford|Kiln|Q000|0000000/
+  /** Wikidata's own answers, with how many were being asked for at once. */
+  async function askWikidata() {
+    const asked: { url: string; agent: string | null; query: string }[] = []
+    const fake = io((url, init) => {
+      const query = new URLSearchParams(String(init?.body)).get('query') ?? ''
+      asked.push({ url, agent: new Headers(init?.headers).get('user-agent'), query })
+      return new Response(itemsAnswer(/wd:(Q\d+)/.exec(query)![1]!))
+    })
+    await pull.run(['wikidata', 'zz'], fake.io)
+    return { asked, said: fake.out.join('\n') }
+  }
+  const sourcesOf = (name: string) => rows("SELECT s.source, s.source_ref, s.name, s.url FROM place_sources s JOIN places p ON p.id = s.place_id WHERE p.name = ? AND s.source_ref <> 'node/-9' ORDER BY s.source", name)
+
+  it('joins an item to the place the map says it is, and takes its line and its article address', TIME, async () => {
+    await run('osm', 'zz')
+    const before = await place('Example Mill Ruins')
+    const { asked, said } = await askWikidata()
+    const mill = await place('Example Mill Ruins')
+    // One place, with each source's own name for it, still where the map's own shape has it.
+    expect(mill).toMatchObject({ id: before.id, lat: before.lat, lon: before.lon, state: 'checked', summary: 'ruined flour mill by a stream' })
+    const known = [
+      { source: 'osm', source_ref: 'node/-1', name: 'Example Mill Ruins', url: 'https://www.openstreetmap.org/node/-1' },
+      { source: 'wikidata', source_ref: 'Q0001', name: 'Example Mill', url: 'https://en.wikipedia.org/wiki/Example_Mill_Ruins' },
+    ]
+    expect(await sourcesOf('Example Mill Ruins')).toEqual(known)
+
+    // Only the query service is asked, by name, and never for an article's words.
+    expect(new Set(asked.map(({ url }) => url))).toEqual(new Set(['https://query.wikidata.org/sparql']))
+    for (const { agent, query } of asked) {
+      expect(agent).toMatch(/^Shadowpaths\//)
+      expect(query).toContain('"US-ZZ"')
+    }
+    expect(said).toContain('1 with no name.')
+    expect(said).toMatch(/wikidata +1 candidates, 1 checked/)
+    expect(said).not.toMatch(NAMES)
+
+    // The map again: it knows the item by its number alone, and the article's address stays.
+    await run('osm', 'zz')
+    expect(await sourcesOf('Example Mill Ruins')).toEqual(known)
+    expect(await place('Example Mill Ruins')).toMatchObject({ summary: 'ruined flour mill by a stream' })
+  })
+
+  it('takes the place where the map has it when the map comes second', TIME, async () => {
+    await askWikidata()
+    expect((await place('Example Mill')).lat).toBeGreaterThan(30.564)
+    await run('osm', 'zz')
+    expect((await place('Example Mill')).lat).toBeCloseTo(30.563, 6)
+    expect(await rows("SELECT 1 FROM place_sources WHERE place_id = (SELECT id FROM places WHERE name = 'Example Mill')")).toHaveLength(3)
+  })
+
+  it('makes a listing by a road an extra and never a pick, and leaves one with no parking a candidate', TIME, async () => {
+    await askWikidata()
+    const said = await run('nrhp', 'zz')
+    const elevator = await place('Mockford Grain Elevator')
+    expect(elevator).toMatchObject({ state: 'checked', access: 'view-only', access_source: 'osm', standout: 1, summary: 'Something odd.' })
+    expect(await rows('SELECT kind, reach, walk_to_place_m FROM parking_spots WHERE place_id = ?', elevator.id)).toEqual([{ kind: 'street', reach: 'adjacent', walk_to_place_m: 40 }])
+    expect(await rows(`SELECT p.name FROM places p WHERE ${EXTRA_SQL}`)).toEqual([{ name: 'Mockford Grain Elevator' }])
+    expect(await rows(`SELECT p.name FROM places p WHERE ${PICKABLE_SQL} AND p.name LIKE 'Mockford%'`)).toEqual([])
+
+    // The kiln is one place by its register number, though its two records are 400 m apart.
+    expect(await sourcesOf('Sample Lime Kiln')).toMatchObject([{ source: 'nrhp', source_ref: '00000002', name: 'Kiln, Sample' }, { source: 'wikidata', source_ref: 'Q0002', name: 'Sample Lime Kiln' }])
+    expect(await place('Sample Lime Kiln')).toMatchObject({ state: 'candidate', access: 'unknown', lat: 30.2 })
+    expect(said).toContain('1 new, 1 already in the list')
+    expect(said).toMatch(/nrhp +1 candidates, 1 checked/)
+    expect(said).not.toMatch(NAMES)
+  })
+})
+
 describe('the day limit', () => {
   it('stops at the rows a day may have, and carries on the next day without writing a row twice', TIME, async () => {
     await set('sources.rows_per_day', 300)
@@ -234,8 +307,8 @@ describe('what it refuses', () => {
         return response()
       })
     await expect(pull.run(['osm', 'zz'], answer(() => new Response('busy', { status: 503 })).io)).rejects.toThrow('answered with an error (503)')
-    await expect(pull.run(['osm', 'zz'], answer(() => Response.json({ error: { code: 400 } })).io)).rejects.toThrow('not land')
-    expect(readdirSync(join(checkout.privateDir, 'sources'))).toEqual(['zz-latest.osm.pbf'])
+    await expect(pull.run(['osm', 'zz'], answer(() => Response.json({ error: { code: 400 } })).io)).rejects.toThrow('other than what was asked for')
+    expect(readdirSync(join(checkout.privateDir, 'sources'))).toEqual(['nrhp-zz.ndjson', 'zz-latest.osm.pbf'])
     // A page that says there is more is followed by another, however few it holds.
     const pages = [landPage().replace('{', '{"exceededTransferLimit":true,'), landPage([])]
     await pull.run(['osm', 'zz'], answer(() => new Response(pages.shift())).io)

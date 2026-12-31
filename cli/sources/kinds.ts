@@ -23,9 +23,30 @@ const PARK_KINDS: Readonly<Partial<Record<LandKind, string>>> = {
   'regional-park': 'other-park',
 }
 
+/**
+ * Wikidata's items by their kind. A dam or a quarry is left out: an item does not say whether it is
+ * still worked, and most of them are.
+ */
+const ITEM_KINDS: Readonly<Record<string, string>> = {
+  Q109607: 'ruins', // ruins
+  Q839954: 'ruins', // archaeological site
+  Q74047: 'ghost-town', // ghost town
+  Q350895: 'ghost-town', // abandoned village
+  Q357685: 'rail-bed', // abandoned railway
+  Q4663385: 'rail-bed', // former railway station
+  Q820477: 'industrial', // mine
+  Q59772: 'industrial', // lime kiln
+  Q852190: 'quirky', // shipwreck
+}
+
+/** The register has one kind: that a place is on it. */
+export const LISTING = 'listing'
+
 export const DEFAULT_KINDS: readonly KindRow[] = [
   ...OSM_KINDS.map((row) => ({ source: 'osm', ...row })),
   ...Object.entries(PARK_KINDS).map(([kind, tag_slug]) => ({ source: 'padus', kind, tag_slug })),
+  ...Object.entries(ITEM_KINDS).map(([kind, tag_slug]) => ({ source: 'wikidata', kind, tag_slug })),
+  { source: 'nrhp', kind: LISTING, tag_slug: 'quirky' },
 ]
 
 /** The rows to add: the ones not there, whose tag the owner still has. */

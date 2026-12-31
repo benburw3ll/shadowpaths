@@ -12,6 +12,8 @@ const LINE: LatLon = { lat: 30.4, lon: -39.6 }
 const STATE_PARK: LatLon = { lat: 30.76, lon: -39.21 }
 const COUNTY_PARK: LatLon = { lat: 30.59, lon: -39.63 }
 const DEPOT: LatLon = { lat: 30.7, lon: -39.9 }
+const ELEVATOR: LatLon = { lat: 30.624, lon: -39.305 }
+const OLD_KILN: LatLon = { lat: 30.2, lon: -39.2 }
 
 type Tags = Record<string, string>
 const node = (from: LatLon, id: number, where: At, tags: Tags): MapFeature => ({ ref: `node/-${id}`, tags, shape: { type: 'point', at: at(where, from) } })
@@ -45,6 +47,9 @@ export const zzMap: readonly MapFeature[] = [
   way(STATE_PARK, 41, { highway: 'path' }, [600, 520], [900, 900], [300, 900], [600, 520]),
   node(COUNTY_PARK, 42, [0, 340], { amenity: 'parking' }),
   way(COUNTY_PARK, 43, { highway: 'footway' }, [0, 330], [0, 0]),
+  // The street by the grain elevator, with room to park on the far side. The elevator is not on the map.
+  way(ELEVATOR, 60, { highway: 'residential' }, [-30, -500], [-30, 500]),
+  node(ELEVATOR, 61, [-40, 0], { amenity: 'parking', parking: 'street_side' }),
 ]
 
 /** The state's extract, as the file a pull reads. */
@@ -79,3 +84,33 @@ export function landPage(units: readonly Unit[] = UNITS): string {
     })),
   })
 }
+
+/** What Wikidata answers for one kind of place. Only the ruins and the lime kilns have any. */
+export function itemsAnswer(kind: string): string {
+  const uri = (value: string) => ({ type: 'uri', value })
+  const text = (value: string) => ({ type: 'literal', value })
+  const item = (id: string, name: string, where: LatLon, more: object = {}) => ({ item: uri(`http://www.wikidata.org/entity/${id}`), itemLabel: text(name), point: text(`Point(${where.lon} ${where.lat})`), ...more })
+  const bindings =
+    kind === 'Q109607'
+      ? [
+          item('Q0001', 'Example Mill', at([200, 0], MILL), { itemDescription: text('ruined flour mill by a stream'), article: uri('https://en.wikipedia.org/wiki/Example_Mill_Ruins') }),
+          // An item nobody has named answers with its id.
+          item('Q0003', 'Q0003', at([3000, 0], MILL)),
+        ]
+      : kind === 'Q59772'
+        ? [item('Q0002', 'Sample Lime Kiln', OLD_KILN, { listing: text('00000002') })]
+        : []
+  return JSON.stringify({ head: { vars: [] }, results: { bindings } })
+}
+
+/** The register's rows: the elevator, and the kiln under another name and a street away. */
+export const listingsPage = (): string =>
+  JSON.stringify({
+    type: 'FeatureCollection',
+    features: (
+      [
+        ['00000001', 'Mockford Grain Elevator', ELEVATOR],
+        ['00000002', 'Kiln, Sample', at([400, 0], OLD_KILN)],
+      ] as const
+    ).map(([number, name, { lat, lon }]) => ({ type: 'Feature', properties: { NRIS_Refnum: number, RESNAME: name }, geometry: { type: 'Point', coordinates: [lon, lat] } })),
+  })

@@ -91,9 +91,12 @@ export class KnownPlaces {
       const into = this.#entries.get(id)?.draft.place.merged_into_id
       if (into) ids.add(into)
     }
+    // Two records are alike when their own names are, so a place answers to what each source calls it.
     const close: KnownPlace[] = [...ids].flatMap((id) => {
       const entry = this.#entries.get(id)
-      return entry ? [{ ...entry.draft.place, refs: entry.sources }] : []
+      if (!entry) return []
+      const names = new Set([entry.draft.place.name, ...entry.sources.flatMap(({ name }) => name ?? [])])
+      return [...names].map((name) => ({ ...entry.draft.place, name, refs: entry.sources }))
     })
     const found = matchKnown(record, close)
     return found && { entry: this.#entries.get(found.place.id)!, rule: found.rule }

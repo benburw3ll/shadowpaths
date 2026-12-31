@@ -93,7 +93,8 @@ export function bring(record: SourceRecord, parts: BringParts): { writes: Write[
     draft = createPlace({ name: record.name, source: record.source, source_ref: record.source_ref, url: record.url, at_point: pinned.at, at })
     sources.push({ ...own, name: record.name, url: record.url, last_seen_at: at })
   }
-  for (const { source, source_ref, url } of record.also) draft = sees(draft, { source, source_ref, name: null, url })
+  // The address that source gave itself, an article's say, is better than one made from its id.
+  for (const { source, source_ref, url } of record.also) draft = sees(draft, { source, source_ref, name: null, url: sources.find((row) => row.source === source && row.source_ref === source_ref)?.url ?? url })
 
   const had = found?.entry.tags ?? new Set<string>()
   const wanted = record.tags.filter((tag) => !had.has(tag))

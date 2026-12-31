@@ -1,63 +1,21 @@
 // A state's public land, from the same service the Worker asks about one point (docs/adr/0009,
-// decision 9). It is paged into a file in the private folder, one page of the answer to a line.
-import { createReadStream } from 'node:fs'
-import { appendFile } from 'node:fs/promises'
-import { createInterface } from 'node:readline'
+// decision 9), kept in a file in the private folder.
 import { z } from 'zod'
 import type { LatLon } from '../../src/shared/contracts/core.ts'
 import { distanceM } from '../../src/worker/core/geo.ts'
 import type { LandUnit } from '../../src/worker/seams/land-data/types.ts'
 import { PADUS_FIELDS, PadusRow, unitOf } from '../../src/worker/seams/land-data/padus.ts'
-import { CommandError } from '../lib/command.ts'
-import { type Fetching, ask, kept } from './files.ts'
-
-const PAGE = 2000
+import { fetchPages, readPages } from './arcgis.ts'
+import type { Fetching } from './files.ts'
 
 const Ring = z.array(z.tuple([z.number(), z.number()]).rest(z.number()))
-const Page = z.object({
-  /** Set when there is more: a page of big outlines can end before it has all its rows. */
-  exceededTransferLimit: z.boolean().optional(),
-  properties: z.object({ exceededTransferLimit: z.boolean().optional() }).nullish(),
-  features: z.array(
-    z.object({
-      properties: PadusRow,
-      geometry: z.discriminatedUnion('type', [z.object({ type: z.literal('Polygon'), coordinates: z.array(Ring) }), z.object({ type: z.literal('MultiPolygon'), coordinates: z.array(z.array(Ring)) })]).nullable(),
-    }),
-  ),
+const Land = z.object({
+  properties: PadusRow,
+  geometry: z.discriminatedUnion('type', [z.object({ type: z.literal('Polygon'), coordinates: z.array(Ring) }), z.object({ type: z.literal('MultiPolygon'), coordinates: z.array(z.array(Ring)) })]).nullable(),
 })
 
-export async function fetchLand(fetching: Fetching, base: string, state: string): Promise<string> {
-  return kept(fetching, `padus-${state}.ndjson`, async (part) => {
-    for (let offset = 0; ; ) {
-      const query = new URLSearchParams({
-        where: `State_Nm='${state.toUpperCase()}' AND Category='Fee'`,
-        outFields: PADUS_FIELDS.join(','),
-        outSR: '4326',
-        geometryPrecision: '6',
-        resultOffset: String(offset),
-        resultRecordCount: String(PAGE),
-        f: 'geojson',
-      })
-      const text = await (await ask(fetching, `${base}/query`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: query.toString() })).text()
-      const page = pageOf(text)
-      const count = page.features.length
-      if (count > 0) await appendFile(part, `${text.replaceAll('\n', ' ')}\n`)
-      if (offset === 0 && count === 0) throw new CommandError('The land service has no public land for that state. Nothing was changed.')
-      offset += count
-      if (count === 0 || (count < PAGE && !page.exceededTransferLimit && !page.properties?.exceededTransferLimit)) return
-      fetching.io.out(`${offset} pieces of public land so far.`)
-    }
-  })
-}
-
-function pageOf(text: string): z.infer<typeof Page> {
-  try {
-    return Page.parse(JSON.parse(text))
-  } catch {
-    // A fault comes back as 200 with an `error` in place of `features`.
-    throw new CommandError('The land service sent something that is not land. Nothing was changed. Try again later.')
-  }
-}
+export const fetchLand = (fetching: Fetching, url: string, state: string): Promise<string> =>
+  fetchPages(fetching, `padus-${state}.ndjson`, { url, where: () => `State_Nm='${state.toUpperCase()}' AND Category='Fee'`, fields: PADUS_FIELDS, feature: Land })
 
 type Points = readonly LatLon[]
 
@@ -152,17 +110,13 @@ export class LandIndex {
   }
 }
 
-/** Reads the file line by line, so a big state never has to fit in one string. */
 export async function readLand(path: string): Promise<LandIndex> {
   const land: { unit: LandUnit; polygons: Points[][] }[] = []
-  for await (const line of createInterface({ input: createReadStream(path), crlfDelay: Infinity })) {
-    if (line.trim() === '') continue
-    for (const { properties, geometry } of pageOf(line).features) {
-      const unit = unitOf(properties)
-      if (unit === null || geometry === null) continue
-      const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-      land.push({ unit, polygons: polygons.map((rings) => rings.map((ring) => ring.map(([lon, lat]) => ({ lat, lon })))) })
-    }
+  for await (const { properties, geometry } of readPages(path, Land)) {
+    const unit = unitOf(properties)
+    if (unit === null || geometry === null) continue
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+    land.push({ unit, polygons: polygons.map((rings) => rings.map((ring) => ring.map(([lon, lat]) => ({ lat, lon })))) })
   }
   return new LandIndex(land)
 }

@@ -1,21 +1,21 @@
 // `pnpm sp sources-pull <source> <state>`: loads one state's places from one source into the local
 // database, or into the hosted one with --remote (docs/adr/0004, decision 7). Nothing runs it but the
 // owner. It stops for the day at `sources.rows_per_day`, and the same command carries on.
-import { type LandKind, StateKey } from '../../src/shared/contracts/core.ts'
+import { StateKey } from '../../src/shared/contracts/core.ts'
 import { CommandError, defineCommand } from '../lib/command.ts'
 import { openDatabase } from '../lib/d1.ts'
 
-const SOURCES = ['osm', 'padus'] as const
+const SOURCES = ['osm', 'padus', 'wikidata', 'nrhp'] as const
 const OPTIONS = ['--remote', '--fresh']
 
 export const command = defineCommand({
-  about: 'Load one state from one source: osm (odd places) or padus (public land). It carries on where it stopped. --fresh fetches the files again.',
-  usage: '<osm|padus> <state> [--remote] [--fresh]',
+  about: 'Load one state from one source: osm, wikidata or nrhp (odd places), or padus (public land). It carries on where it stopped. --fresh fetches the files again.',
+  usage: '<osm|padus|wikidata|nrhp> <state> [--remote] [--fresh]',
   async run(args, io) {
     const [name, key, ...more] = args.filter((arg) => !arg.startsWith('--'))
     const source = SOURCES.find((known) => known === name)
     const state = StateKey.safeParse(key?.toLowerCase())
-    if (source === undefined || !state.success || more.length > 0 || args.some((arg) => arg.startsWith('--') && !OPTIONS.includes(arg))) throw new CommandError(`sources-pull takes a source (${SOURCES.join(' or ')}) and a state's two letters.`)
+    if (source === undefined || !state.success || more.length > 0 || args.some((arg) => arg.startsWith('--') && !OPTIONS.includes(arg))) throw new CommandError(`sources-pull takes a source (${SOURCES.join(', ')}) and a state's two letters.`)
 
     const { loadSettings } = await import('../../src/worker/lib/settings.ts')
     const { privateDir } = await import('../lib/private-dir.ts')
@@ -30,13 +30,15 @@ export const command = defineCommand({
       const { kindsOf } = await import('../../src/worker/features/check/kinds.ts')
       const { download } = await import('../sources/files.ts')
       const { readExtract } = await import('../sources/extract.ts')
-      const { DEFAULT_KINDS, missingKinds } = await import('../sources/kinds.ts')
+      const { DEFAULT_KINDS, LISTING, missingKinds } = await import('../sources/kinds.ts')
       const { KnownPlaces } = await import('../sources/known.ts')
       const { fetchLand, readLand } = await import('../sources/land.ts')
+      const { fetchRegister, registerRecords } = await import('../sources/nrhp/index.ts')
       const { osmRecords } = await import('../sources/osm.ts')
       const { padusRecords } = await import('../sources/padus.ts')
       const { LEAST_ROWS, pointsOf, remaining, runPull, tally, unfinished, writtenOn } = await import('../sources/pull.ts')
       const { stateName } = await import('../sources/states.ts')
+      const { fetchItems, itemRecords } = await import('../sources/wikidata/index.ts')
 
       const at = new Date().toISOString()
       const spent_today = await writtenOn(db, at.slice(0, 10))
@@ -50,12 +52,16 @@ export const command = defineCommand({
       const first = missingKinds(rows, tags)
       const mapped = new Set(rows.map((row) => `${row.source} ${row.kind}`))
       const kinds = [...rows, ...DEFAULT_KINDS.filter((row) => !mapped.has(`${row.source} ${row.kind}`) && tags.has(row.tag_slug))]
-      const osmKinds = kinds.filter((row) => row.source === 'osm')
+      const kindsFrom = (from: string) => kinds.filter((row) => row.source === from)
+      const osmKinds = kindsFrom('osm')
+      const tagOf = (kind: string) => kindsFrom(source).find((row) => row.kind === kind)?.tag_slug
 
       const row = await unfinished(db, source, state.data)
       // A pull that carries on reads the same files, or its place in them would be lost.
       const fetching = { io, contact: settings['sources.contact'], fresh: args.includes('--fresh') && row === null }
       if (row !== null) io.out(`Carrying on with the pull that stopped${args.includes('--fresh') ? '. Its files are kept until it is done' : ''}.`)
+      // The source's own file first: it is the small one, and it says at once when a service is down.
+      const own = source === 'wikidata' ? await fetchItems(fetching, state.data, kindsFrom(source).map(({ kind }) => kind)) : source === 'nrhp' ? await fetchRegister(fetching, state.data) : ''
       const land = await readLand(await fetchLand(fetching, settings['sources.land_url'], state.data))
       const slug = () => stateName(state.data).toLowerCase().replaceAll(' ', '-')
       const file = await download(fetching, () => `https://download.geofabrik.de/north-america/us/${slug()}-latest.osm.pbf`, `${state.data}-latest.osm.pbf`)
@@ -66,12 +72,16 @@ export const command = defineCommand({
       const found =
         source === 'osm'
           ? osmRecords({ odd: extract.odd, parking: extract.parking, kinds: osmKinds, land, parking_search_m })
-          : padusRecords({ land, parking: extract.parking, tagOf: (kind: LandKind) => kinds.find((row) => row.source === 'padus' && row.kind === kind)?.tag_slug })
+          : source === 'padus'
+            ? padusRecords({ land, parking: extract.parking, tagOf })
+            : source === 'wikidata'
+              ? await itemRecords(own, tagOf)
+              : await registerRecords(own, [tagOf(LISTING) ?? []].flat())
       // First the ones on or beside open public land: those can pass the check.
       const ranked = found.records.map((record) => ({ record, rank: land.isByOpenLand(record.at) ? 0 : 1 }))
       const records = ranked.sort((a, b) => a.rank - b.rank || a.record.source_ref.localeCompare(b.record.source_ref)).map(({ record }) => record)
       const left = remaining(records, row)
-      io.out(`${records.length} places found${left.length < records.length ? `, ${left.length} still to do` : ''}. Skipped: ${found.skipped.nameless} with no name, ${found.skipped.private} ${source === 'osm' ? 'marked private' : 'not open to the public'}.`)
+      io.out(`${records.length} places found${left.length < records.length ? `, ${left.length} still to do` : ''}. Skipped: ${found.skipped.nameless} with no name${source === 'osm' ? `, ${found.skipped.private} marked private` : source === 'padus' ? `, ${found.skipped.private} not open to the public` : ''}.`)
 
       const known = await KnownPlaces.read(db)
       const map = await extract.around(

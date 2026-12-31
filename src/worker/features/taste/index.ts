@@ -50,16 +50,17 @@ const DEFAULTS: TasteRules = {
 // Signals
 // ---------------------------------------------------------------------------------------------
 
-/** Everything a place is, as signal keys. The cards vote on these and a place is scored by them. */
-function signalsOf(facts: Omit<PlaceFacts, 'place_id'>, rules: TasteRules): string[] {
+/** A signal's key is its group and its name in it, such as `tag:ruins`. */
+type SignalGroup = 'tag' | 'isolated' | 'walk' | 'land' | 'parking'
+
+/** Names everything a place is, one signal at a time. The cards vote on these and a place is scored by them. */
+function eachSignal(facts: Omit<PlaceFacts, 'place_id'>, rules: TasteRules, say: (group: SignalGroup, name: string) => void): void {
   const { tags, land_kind, walk_m, isolated, parking_kind } = facts
-  return [
-    ...tags.map((slug) => `tag:${slug}`),
-    ...(isolated === 'unknown' ? [] : [`isolated:${isolated}`]),
-    ...(walk_m === null ? [] : [walk_m < rules.short_walk_m ? 'walk:short' : walk_m > rules.long_walk_m ? 'walk:long' : 'walk:medium']),
-    ...(land_kind === null ? [] : [`land:${land_kind}`]),
-    ...(parking_kind === null ? [] : [`parking:${parking_kind}`]),
-  ]
+  for (const slug of tags) say('tag', slug)
+  if (isolated !== 'unknown') say('isolated', isolated)
+  if (walk_m !== null) say('walk', walk_m < rules.short_walk_m ? 'short' : walk_m > rules.long_walk_m ? 'long' : 'medium')
+  if (land_kind !== null) say('land', land_kind)
+  if (parking_kind !== null) say('parking', parking_kind)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -102,7 +103,8 @@ export async function loadTaste(env: Env): Promise<Taste> {
   // `value` holds the sum of the votes until every card has voted.
   for (const card of cards.results) {
     const vote = voteOf(card, settings)
-    for (const key of signalsOf({ ...card, tags: card.tags?.split(',') ?? [], isolated: isolatedAnswer(card) }, rules)) {
+    eachSignal({ ...card, tags: card.tags?.split(',') ?? [], isolated: isolatedAnswer(card) }, rules, (group, name) => {
+      const key = `${group}:${name}`
       const so_far = signals.get(key) ?? { value: 0, walks: 0, loved: 0, verdict: null }
       const loved = card.rating === 'loved'
       signals.set(key, {
@@ -112,7 +114,7 @@ export async function loadTaste(env: Env): Promise<Taste> {
         loved: so_far.loved + (loved ? 1 : 0),
         ...(loved && !so_far.example ? { example: { place_id: card.place_id, name: card.name } } : {}),
       })
-    }
+    })
   }
   for (const [key, signal] of signals) signals.set(key, { ...signal, value: signal.value / (signal.walks + settings['taste.shrink']) })
   for (const { key, verdict } of corrections.results) signals.set(key, { ...(signals.get(key) ?? { value: 0, walks: 0, loved: 0 }), verdict })
@@ -137,6 +139,34 @@ export function valueInForce(signal: TasteSignal, rules: TasteRules = DEFAULTS):
   return signal.value
 }
 
+/** A signal with what it counts for now. */
+interface Weight {
+  key: string
+  signal: TasteSignal
+  value: number
+}
+type Weights = Record<SignalGroup, Map<string, Weight>>
+
+const weighed = new WeakMap<Taste, Weights>()
+
+/**
+ * The signals by group and name, worked out once for each taste. An ask scores every place in reach
+ * within the free plan's 10 ms, and building every key anew was most of what that took.
+ */
+function weightsOf(taste: Taste): Weights {
+  const known = weighed.get(taste)
+  if (known) return known
+  const weights: Weights = { tag: new Map(), isolated: new Map(), walk: new Map(), land: new Map(), parking: new Map() }
+  for (const [key, signal] of taste.signals) {
+    const colon = key.indexOf(':')
+    // A key of no group is a signal no place has.
+    const group: Map<string, Weight> | undefined = weights[key.slice(0, colon) as SignalGroup]
+    group?.set(key.slice(colon + 1), { key, signal, value: valueInForce(signal, taste.rules) })
+  }
+  weighed.set(taste, weights)
+  return weights
+}
+
 /**
  * How well a place fits, and up to two reasons for it. No reason is given with nothing behind it.
  *
@@ -144,25 +174,38 @@ export function valueInForce(signal: TasteSignal, rules: TasteRules = DEFAULTS):
  * and one the owner said to ignore is left out.
  */
 export function scorePlace(taste: Taste, facts: PlaceFacts): TasteScore {
-  const { signals, rules = DEFAULTS } = taste
-  const has = signalsOf(facts, rules).flatMap((key) => {
-    const signal = signals.get(key)
-    return signal?.verdict === 'neutral' ? [] : [{ key, signal, value: signal ? valueInForce(signal, rules) : 0 }]
+  const { rules = DEFAULTS } = taste
+  const weights = weightsOf(taste)
+  let sum = 0
+  let counted = 0
+  // The two strongest signals that can be a reason. Of two as strong, the one named first stays first.
+  let first: Weight | undefined
+  let second: Weight | undefined
+  eachSignal(facts, rules, (group, name) => {
+    const weight = weights[group].get(name)
+    if (weight?.signal.verdict === 'neutral') return
+    counted += 1
+    if (!weight) return
+    sum += weight.value
+    if (weight.value < rules.lean || !isReason(weight.signal, facts.place_id)) return
+    if (!first || weight.value > first.value) {
+      second = first
+      first = weight
+    } else if (!second || weight.value > second.value) second = weight
   })
-  if (has.length === 0) return { score: 0, reasons: [] }
-  const score = has.reduce((sum, { value }) => sum + value, 0) / has.length
-  const reasons = has
-    .filter(({ value }) => value >= rules.lean)
-    .sort((a, b) => b.value - a.value)
-    .flatMap(({ key, signal }) => (signal ? (reasonFor(key, signal, facts.place_id) ?? []) : []))
-  return { score, reasons: reasons.slice(0, 2) }
+  const reasons: TasteReason[] = []
+  if (first) reasons.push(reasonFor(first, facts.place_id))
+  if (second) reasons.push(reasonFor(second, facts.place_id))
+  return { score: counted === 0 ? 0 : sum / counted, reasons }
 }
 
-/** The reason a signal gives this place, or null when nothing but the place itself is behind it. */
-function reasonFor(key: string, signal: TasteSignal, placeId: string): TasteReason | null {
+/** Whether there is a correction behind a signal, or a loved walk that was not at this very place. */
+function isReason({ verdict, loved, example }: TasteSignal, placeId: string): boolean {
+  return verdict !== null || loved > 1 || (loved === 1 && example?.place_id !== placeId)
+}
+
+function reasonFor({ key, signal }: Weight, placeId: string): TasteReason {
   const { walks, loved, verdict, example } = signal
   if (verdict !== null) return { key, from: 'correction', walks, loved, verdict }
-  const itself = example?.place_id === placeId
-  if (loved === 0 || (loved === 1 && itself)) return null
-  return { key, from: 'learned', walks, loved, ...(example && !itself ? { example: example.name } : {}) }
+  return { key, from: 'learned', walks, loved, ...(example && example.place_id !== placeId ? { example: example.name } : {}) }
 }

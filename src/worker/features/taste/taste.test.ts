@@ -99,6 +99,13 @@ describe('corrections', () => {
     expect(learned.score).toBeLessThan(cemetery.score)
   })
 
+  it('do no harm when a stored one names no signal', async () => {
+    await walked({ tags: ['ruins'], rating: 'loved' })
+    const before = await score('ruins')
+    for (const key of ['ruins', 'mood:eerie']) await correct(key, 'more')
+    expect((await score('ruins')).score).toBe(before.score)
+  })
+
   it('leave an ignored signal out of the score altogether', async () => {
     for (let i = 0; i < 3; i++) await walked({ tags: ['ruins', 'water'], rating: 'loved' })
     await correct('tag:water', 'neutral')

@@ -4,7 +4,6 @@ import { use } from 'react'
 import { type Feature, FeaturesContext } from '../../feature.ts'
 import { Card, ListGroup, ListRow, SectionTitle } from '../../ui/Card.tsx'
 import { Screen } from '../../ui/Screen.tsx'
-import { NotBuiltYet } from '../../ui/States.tsx'
 import { copy } from './copy.ts'
 
 const DEFAULT_ORDER = 100
@@ -23,7 +22,6 @@ export function SettingsScreen() {
   const links = linksOf(features)
   return (
     <Screen title={copy.title}>
-      {sections.length === 0 && links.length === 0 && <NotBuiltYet what={copy.title} />}
       {sections.map(({ id, title, Component }) => (
         <Card key={id} label={title}>
           <SectionTitle id={id}>{title}</SectionTitle>

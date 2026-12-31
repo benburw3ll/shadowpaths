@@ -1,10 +1,10 @@
 # Shadowpaths architecture
 
-Nothing is built yet. This is the planned shape, and O1's ADRs decide each part before it is built.
+Nothing is built yet. This is the shape O1's ADRs decided, and each paragraph names the record in `docs/adr/` that it follows.
 
-**The app** is one website that installs to a phone's home screen and also opens on a desktop. One Cloudflare Worker serves it, with Cloudflare Access in front so that only the owner gets in. It is the shape the owner's other hosted app already runs on.
+**The app** is one website that installs to a phone's home screen and also opens on a desktop. Its screens are a React app rendered in the browser, and one Cloudflare Worker serves them and the API from one address. Cloudflare Access sits in front so that only the owner gets in, and the Worker checks the Access token itself on every request, so a route that is set up wrong is still closed. The last picks and the chosen one's parking spot are kept on the owner's device, so they still read with no signal at a trailhead. It is the toolchain the owner's other hosted app already runs on, and it fits Cloudflare's free plan (ADR 0001).
 
-**The database** holds everything that is the owner's: Home, the place list, the parking spots, the walks and their cards, the asks and the taste. It is the only home for that data. The repo is public, so none of it is ever in git, and tests and screenshots use invented places.
+**The database** is one D1 database. It holds everything that is the owner's: Home, the place list, the parking spots, the walks and their cards, the asks and the taste. It is the only home for that data, apart from the last picks on the owner's device. Its tables change only through numbered migrations, each tried on a local database before the hosted one, and a fresh database opens to "set Home" (ADR 0001). The repo is public, so none of it is ever in git, and tests and screenshots use invented places.
 
 **The place list** is the heart of it. A place has a name, a location, tags, an access status, a source, the date it was last checked and at least one parking spot with its kind. It also says whether dogs are allowed. Places come in from sources: open data sets, a one-time seed of the places the owner already knew, a dig, or the owner typing one in. A new place is a candidate until a check gives it a parking spot and an access status; only then can it be picked.
 

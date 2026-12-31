@@ -21,6 +21,13 @@ function walk(value: unknown, visit: (key: string | undefined, value: unknown) =
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, visit, k)
 }
 
+describe('docs/deploy.md', () => {
+  it("holds no deployment value: no id, no address of the app or the team, no one's sign-in", () => {
+    const doc = readRepoFile('docs/deploy.md')
+    expect(doc.match(/[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}|[\w-]+\.workers\.dev|[\w-]+\.cloudflareaccess\.com|[\w.+-]+@[\w-]+\.\w+/gi)).toBeNull()
+  })
+})
+
 describe('wrangler.jsonc', () => {
   it('runs the Worker before any file, and answers an unknown path with the app', () => {
     expect(config.assets.run_worker_first).toBe(true)

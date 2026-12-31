@@ -25,10 +25,11 @@ export function devHome(io: Pick<CommandIo, 'root' | 'env'>): string {
   return resolve(io.root, io.env.SP_DEV_HOME ?? '.dev-home')
 }
 
-/** Opens the local database, or the hosted one with `remote`. */
+/** Opens the local database, or the hosted one with `remote`. Close it in a `finally`. */
 export async function openDatabase(io: CommandIo, options: { remote?: boolean } = {}): Promise<Database> {
-  if (options.remote) throw new CommandError('The hosted database can not be reached from here yet.')
-  return openLocal(io)
+  if (!options.remote) return openLocal(io)
+  const { openHosted } = await import('./hosted-d1.ts')
+  return openHosted(io)
 }
 
 /** Statements in one batch of a bulk write. */

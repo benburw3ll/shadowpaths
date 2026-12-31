@@ -26,6 +26,8 @@ pnpm sp       # the commands for the owner's machine
 
 Tests never reach the network: every outside service sits behind a seam with a fake.
 
+[docs/deploy.md](docs/deploy.md) has the steps that put it live on Cloudflare's free plan, and the way back.
+
 ## What it will not do
 
 - **Suggest a place with nowhere to park.** Every place needs a parking spot before it can be picked, and the kind of parking (lot, street, pull-off) is always shown.

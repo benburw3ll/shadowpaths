@@ -1,9 +1,43 @@
 // Taste: every word its screens show. There is one language, and the words more than one
 // feature shows (badges, states) are in src/app/ui/copy.ts.
-import type { TasteReason } from '../../../shared/contracts/core.ts'
-import type { NamedTasteReason } from '../../../shared/contracts/taste.ts'
+import type { TasteReason, TasteVerdict } from '../../../shared/contracts/core.ts'
+import type { Lean, NamedTasteReason, TasteGroup } from '../../../shared/contracts/taste.ts'
 
 export const copy = {
+  title: 'Taste',
+
+  // What the picks lean on
+  leaning: 'What your picks lean on',
+  leansTo: (names: string) => `Your picks lean to ${names}.`,
+  leansAway: (names: string) => `They lean away from ${names}.`,
+  noLean: 'No lean yet: your picks come in the order of the ask.',
+  nextAsk: 'A change here counts from your next ask.',
+
+  // The groups and their rows
+  groups: { tag: 'Kinds of place', walk: 'Walk length', isolated: 'Isolated', land: 'Kind of land', parking: 'Parking' } satisfies Record<TasteGroup, string>,
+  leans: { likes: 'Likes', 'leans-to': 'Leans to', none: 'No view yet', 'leans-away': 'Leans away', avoids: 'Avoids' } satisfies Record<Lean, string>,
+  behind: (walks: number, loved: number) => (walks === 0 ? 'No walks yet' : `${walks} ${walks === 1 ? 'walk' : 'walks'}, ${loved} loved`),
+  showMore: (count: number) => `${count} more with no view yet`,
+  showAll: (count: number) => `${count} with no view yet`,
+
+  // The owner's word
+  choose: (name: string) => `What to do with ${name}`,
+  more: 'More',
+  asLearned: 'As learned',
+  less: 'Less',
+  ignore: 'Ignore',
+  youSet: 'You set this',
+  said: { more: 'More', less: 'Less', neutral: 'Ignored' } satisfies Record<TasteVerdict, string>,
+  wasLearned: (lean: string, walks: number, loved: number) => `Learned: ${lean.toLowerCase()}, from ${walks} ${walks === 1 ? 'walk' : 'walks'}: ${loved} loved`,
+  nothingLearned: 'Nothing learned here yet',
+  backToLearned: 'Back to what was learned',
+
+  // With no cards
+  empty: 'Nothing learned yet',
+  emptyAbout: 'Log a few walks and this page fills in.',
+  logOne: 'Log a walk',
+  byHand: 'Say what you like now',
+
   /** Each signal that is not a tag, as it reads within a sentence. A tag has its own label. */
   signals: {
     'walk:short': 'short walks',

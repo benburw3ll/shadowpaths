@@ -1,0 +1,98 @@
+# AGENTS.md - Shadowpaths
+
+Guidance for AI coding agents (and humans) working in this repo. `CLAUDE.md` imports this file, so it loads into every Claude Code session and subagent; Codex reads it directly.
+
+## Where things stand
+
+Shadowpaths finds the owner and their dog somewhere new to walk: odd, abandoned, industrial, urban or wild places within a drive time the owner gives, each with a real place to park. It remembers every walk, keeps a walked place out of the picks until its cooldown has passed, and learns what the owner likes from a short card filled in after each walk. It replaces a long chat thread that repeated places, sent the owner to places with nowhere to park and kept no record. It is for one person, on their phone first and on a desktop too. Nothing is built yet: `docs/` holds the architecture, the Roadmap and the decisions, `scripts/` holds the repo's guards and the gate, and `.github/` holds CI and the issue templates. The repo is public, so rule 1 below carries more weight here than anywhere.
+
+Design: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`.
+
+**What's next** isn't kept in this file. The Roadmap in `docs/ARCHITECTURE.md` holds the aim, the outcomes with their status and the build order; the Shadowpaths Project and its milestones' issues are the work list ("Picking work" below). An outcome is done when the owner has used it, not when its PRs merged.
+
+## Terms
+
+Use these words everywhere: issues, PRs, docs, prompts and UI.
+
+- **Place:** one spot worth walking or looking at. It has a name, a location, tags, an access status, a source and at least one parking spot.
+- **Parking spot:** the pin where the car goes, with its kind (lot, street, pull-off). Any legal spot counts, and the kind is always shown.
+- **Access:** whether the owner may be there. `walkable` is legal to walk, `view-only` is seen from a public road or sidewalk, `unknown` has not been checked, `private` is never suggested.
+- **Tag:** a kind-of-place label the owner filters on (abandoned, quirky, nature, state park, industrial, urban and so on).
+- **Isolated:** few or no people, and no narrow path where the owner gets stuck behind other walkers. Other dogs are not the concern.
+- **Home:** the start point drive times are measured from. It lives in the private database, never in git.
+- **Ask:** one request for a walk: the start point, a drive time with its flex of 5 to 10 minutes either way, a walk length, tags and isolated.
+- **Pick:** one place answered to an ask, with the reason it was chosen. A suggestion is a place, its parking spot and what is there, never a drawn route.
+- **Walk:** one logged visit to a place.
+- **Card:** the short form filled in after every walk: a rating, a few tick-boxes and a note.
+- **Cooldown:** the time a walked place stays out of the picks. After it, the place may come back marked "you've already been".
+- **Dig:** the AI research run the owner starts with a button. It looks for new places for one ask, checks them and saves the ones that pass.
+- **Source:** where a place came from: an open data set, a dig, the import of the old thread, or typed in by the owner.
+- **Taste:** what the app has learned the owner likes, shown on a page the owner can correct.
+
+## Hard rules
+
+1. **Nothing personal enters git.** No names, accounts, addresses, health, money, photos, tokens or keys; no Windows user folder and no hard-coded time zone in code. `pnpm check` runs `scripts/check-personal.mjs`; the pre-commit hook refuses `data/`, `secrets/`, `.env*`, key files and secret-shaped strings. Tests use synthetic data only. Issues and PRs say "the owner".
+2. **Never commit straight to `main`.** No force pushes, never skip hooks (`--no-verify`). Every change lands through a PR whose `pnpm check` check passed.
+3. **AI with a budget.** Every model call goes through one place that counts and caps it; tests use a fake client. Never raise a cap or add a path around it without the owner's OK.
+4. **The owner's places stay out of git.** Home, the walks, the imported thread, the taste and the place list itself live only in the hosted database behind the owner's sign-in. The repo is public: fixtures, screenshots, issues and docs use invented places in invented towns, and nothing names the owner's region.
+5. **No pick without a parking spot and an access status.** A place with no parking spot, or with access `unknown` or `private`, is never a pick. The query that builds picks enforces it, and a test proves it.
+6. **Private land is never shown as walkable.** A `view-only` place says so on its pick. A place found posted or fenced becomes `private` and stays out for good.
+7. **Nothing invented.** Every place keeps its source and the date it was last checked. What a dig finds is checked against map data (the location resolves, the parking spot exists) before it is saved, and a find that can't be checked is dropped, never shown.
+8. **CI never runs on the owner's machine.** The repo is public, so `CI_RUNNER` stays unset and jobs run on GitHub's runners.
+
+## Built for one
+
+The app is for one owner. There are no user accounts and no tenants: it is hosted on the owner's own account behind a sign-in that lets in only the owner. What still holds, so a later change is packaging and not a rewrite: nothing personal in code (it lives in settings, secrets or a data home outside the repo), every outside account is a connection set up with one command, an empty data home starts healthy, and contracts are versioned.
+
+## Workflow
+
+- **Picking work:** planning lives in the Shadowpaths Project. Take work only from issues in a milestone, in Build order (the order of the Roadmap's tables, which follows the Milestones board). An issue labelled `milestone card` is never work: no one picks, counts or builds it. Draft items are ideas not yet approved, and items whose Status asks for the owner wait on the owner: neither is work. Each issue says why, what exists today, the scope, what's done and what it depends on. File new work with the templates in `.github/ISSUE_TEMPLATE/`, in the milestone it belongs to, with the labels `area: *`, `adr`, `security`, `later` or `parked`; bugs use the bug template and the `bug` label. The user-level `scribe` skill files and places an issue in one step and audits the Project; it reads the board's numbers from `.claude/board.json`.
+- **Every new issue goes into the Project** with Area, Version and Agent set (Build order and Status too when known). The Version follows the milestone title and the labels: no suffix is v1, `(v1.1)` is v1.1, `(later)` or `(parked)` is Later; the labels `later` (v1.1) and `parked` (Later) push an issue later, never earlier.
+- **The Milestones board:** the Project's Milestones view shows each open milestone as one card in its lane (the Lane field: Everyday is v1 and the findings, Advanced is v1.1, then Later and Done). A card is an issue labelled `milestone card`, titled like its milestone, with that milestone's issues as its sub-issues; one more card, "Findings · bugs found in use", holds the open bugs with no milestone. The scribe's `milestone-cards.mjs --apply` keeps the cards in step after filing, and `.github/workflows/milestone-cards.yml` moves an issue under its new card within a minute when its milestone changes. The owner's order wins: `board-order.mjs --apply` carries the cards' order into Build order, and no one moves a card to match a doc.
+
+<!-- project-fields:start -->
+  The Project: <https://github.com/users/benburw3ll/projects/7>. Add each issue to it, then set each field from the table below (`gh project field-list 7 --owner benburw3ll --format json` re-reads the ids):
+
+  ```sh
+  gh project item-add 7 --owner benburw3ll --url <issue url> --format json --jq .id   # prints the item id
+  gh project item-edit --project-id PVT_kwHOBKmb4s4Bxscn --id <item id> --field-id <field id> --single-select-option-id <option id>
+  gh project item-edit --project-id PVT_kwHOBKmb4s4Bxscn --id <item id> --field-id PVTF_lAHOBKmb4s4BxscnzhvjbUg --number <n>   # Build order
+  ```
+
+  | Field | Field id | Options (option id) |
+  | --- | --- | --- |
+  | Area | `PVTSSF_lAHOBKmb4s4BxscnzhvjbTc` | Design `066de5dc`, Security `ad28dc80`, Places `71520311`, Sources `40ce52aa`, Ask `a2a883f9`, Log `6dfb3eee`, Taste `d4dcb2ae`, App `2e80556c`, CI and tooling `52b13a55`, Docs and decisions `e40ff4ea` |
+  | Version | `PVTSSF_lAHOBKmb4s4BxscnzhvjbUY` | v1 `324efe87`, v1.1 `b55eeeca`, Later `af437db3` |
+  | Agent | `PVTSSF_lAHOBKmb4s4BxscnzhvjbUc` | Claude `99d92441`, Codex `12fef372` |
+  | Status | `PVTSSF_lAHOBKmb4s4BxscnzhvjbSs` | Todo `62b6a4fd`, In Progress `83ff476a`, Done `cf7740ef`, Needs Benny `a012ca54` |
+  | Build order (`--number`) | `PVTF_lAHOBKmb4s4BxscnzhvjbUg` | The outcome's place in the Roadmap: O1 = 1, O2 = 2, O3 = 3, O4 = 4, O5 = 5, O6 = 6, O7 = 7, O8 = 8, O9 = 9, O10 = 10, O11 = 11 |
+<!-- project-fields:end -->
+
+- **One PR per batch, not per issue.** A batch is every ready issue of one outcome that one builder can carry. One commit per issue, its message ending with `Refs #<n>`; the PR body has a `Closes #<n>` line for each issue it finishes. Docs, chores and the review's fixes ride along in the batch's PR.
+- **One branch per batch.** When other sessions may be active, work in your own git worktree (in Claude Code: `EnterWorktree`, under `.claude/worktrees/`). Never switch branches in the main checkout while another session may be using it.
+- **PR titles** use Conventional Commits: `type(scope): summary` (the commit-msg hook checks commits the same way).
+- **Merging:** open the PR, wait until the `pnpm check` check-run on the head commit is `success` (`gh api repos/benburw3ll/shadowpaths/commits/<sha>/check-runs --jq '.check_runs[] | select(.name == "pnpm check") | .conclusion'`), then `gh pr merge <n> --squash --delete-branch`. `bash ~/.claude/skills/automatic-worker-lib/scripts/merge-green.sh <n>` does both over REST: start it in the background and keep working. Once merged, in the main checkout, `git switch main; git pull --ff-only`.
+- **GitHub reads over REST** (`gh api repos/...`). `gh pr view`, `gh pr list` and `gh pr checks` use GraphQL and hit the rate limit.
+- **Before opening a PR:** `pnpm check`; `git status`, and `git diff --cached --name-only` lists nothing under `data/` or `secrets/`.
+- **Significant decisions get an ADR** in `docs/adr/` (copy `0000-template.md`). To change an accepted decision, write a new ADR that supersedes it. The ADR issue template is `.github/ISSUE_TEMPLATE/adr.md`.
+
+## Platform
+
+- **Setup:** Node 26.13.0 (`.node-version`) and pnpm 12 (`npm i -g pnpm@12`). `pnpm install` at the repo root also installs the git hooks.
+- **Gate:** `pnpm check` runs the personal-values check and the tests. It must pass before every PR, and CI's `pnpm check` job is the merge gate.
+- **Stack:** planned, and O1's ADRs decide it. The starting point is the shape the owner's other hosted app already uses: TypeScript, a React app that installs to a phone's home screen, one Cloudflare Worker on the free plan, a D1 database with migrations, and Cloudflare Access in front. There is no app code and no `dev` or `build` command yet.
+- **Hooks** (`lefthook.yml`): pre-commit `scripts/guard-staged.mjs` (forbidden paths, secret-shaped strings, gitleaks when installed), commit-msg `scripts/check-commit-msg.mjs` (Conventional Commits), pre-push `scripts/guard-push.mjs` (no push to `main`). If a hook blocks you, fix the cause.
+- **CI** (`.github/workflows/ci.yml`) runs on GitHub's runners. The repo variable `CI_RUNNER` stays unset (hard rule 8): a public repo's PRs must never run on the owner's machine.
+- **Ports:** the dev server listens on 5210 (`.claude/launch.json`), a port no other repo of the owner's uses. Anything else binds a free port and writes it down; never hard-code one.
+
+## The real machine
+
+The owner's real data, installed apps, accounts and Claude setup are the owner's. A session changes none of them; it gives the owner the exact commands. Dev and test runs use a throwaway data home (a gitignored folder in the checkout).
+
+## Verify a change
+
+1. `pnpm check` (always).
+2. **The app:** start it with the `shadowpaths-dev` configuration in `.claude/launch.json` (port 5210) and look at what changed.
+3. **A screen that changed:** screenshots at phone width (375) and at desktop width, with invented places only.
+4. **An empty database starts healthy:** a fresh database opens to the "set Home" screen with no errors.
+5. **The owner's own use** is the last check: an outcome is done when they have used it.

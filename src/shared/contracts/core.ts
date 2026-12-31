@@ -299,6 +299,7 @@ export const TasteReason = z.object({
   walks: z.number().int().min(0),
   loved: z.number().int().min(0),
   verdict: TasteVerdict.optional(),
+  example: z.string().optional(),
 })
 export type TasteReason = z.infer<typeof TasteReason>
 

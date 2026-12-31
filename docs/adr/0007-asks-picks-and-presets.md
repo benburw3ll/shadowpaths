@@ -61,7 +61,8 @@ A place's score is the sum of three parts, each times a weight that is a setting
 
 - Each ask is a row in `asks`, and each place shown is a row in `ask_picks` with its role, rank, drive and reasons. Choosing a place sets `chosen_at` on it and clears it on the others of that ask.
 - Reading a stored ask answers ids and not places. What a place is like now is asked of the place, so a place that has since become private can't come back through an old ask.
-- The last answer and the chosen place are also kept on the owner's device, and read there with no signal.
+- It also answers what each of those places may be shown as now, from the same texts as decision 3: a pick that has since been walked is an already been, and a place that may no longer be shown, or whose spot no longer counts, has no role.
+- The last answer and the chosen place are also kept on the owner's device, and read there with no signal. With a signal that copy is checked against the stored ask each time the Ask tab opens: what has no role is taken off the device, and what has been walked moves to already been.
 
 ### 7. Presets
 

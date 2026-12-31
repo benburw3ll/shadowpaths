@@ -59,8 +59,12 @@ export const copy = {
   alsoTitle: 'Also in reach',
   forget: 'Forget the chosen place',
   forgotten: 'No place is chosen now',
+  chosenGone: (name: string) => `${name} can no longer be picked, so it is not your choice any more.`,
   tooFew: (n: number, from: number, to: number) => `Only ${n} ${n === 1 ? 'place fits' : 'places fit'} between ${from} and ${to} minutes. The drive was not stretched to find more.`,
   noPicksTitle: 'No picks yet',
+  /** Every pick of a kept answer has since been walked or can no longer be shown. */
+  usedUpTitle: 'These picks are used up',
+  usedUp: 'Each one has been walked since, or can no longer be picked. Ask again for new ones.',
   noneTitle: 'Nothing new fits',
   none: (from: number, to: number) => `No place you have not walked fits this ask between ${from} and ${to} minutes. Try another drive, a shorter walk or fewer kinds.`,
   moreDrives: 'More drives are worked out, so more places may fit.',

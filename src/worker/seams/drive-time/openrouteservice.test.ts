@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDatabase, env } from '../../../../tests/worker/db.ts'
+import { driveServiceOf, driveTimeSeam } from './index.ts'
 import { openRouteService } from './openrouteservice.ts'
 
 /** A start point as the owner's device knows it: far more exact than anything that may be sent. */
@@ -66,6 +67,13 @@ describe('openrouteservice', () => {
       const none = service(() => Response.json({ error: { code, message: 'no route' } }, { status: 404 }))
       expect(await none.seam.footRoute(SPOTS[0]!, SPOTS[1]!)).toBeNull()
     }
+  })
+
+  it('throws with no key too, as when it is down: "no way" is only ever said by the service', async () => {
+    const noKey = { ...env, REAL_SERVICES: 'drive', ORS_API_KEY: undefined }
+    expect(driveServiceOf(noKey)).toBeNull()
+    await expect(driveTimeSeam(noKey).footRoute(SPOTS[0]!, SPOTS[1]!)).rejects.toThrow('no key')
+    await expect(driveTimeSeam(noKey).matrix(HOME, SPOTS)).rejects.toThrow('no key')
   })
 
   it('throws when it is down, over its quota or refuses the key, asks once, and quotes nothing', async () => {

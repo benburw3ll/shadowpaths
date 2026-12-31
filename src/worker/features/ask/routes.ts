@@ -3,6 +3,7 @@
 import { Hono } from 'hono'
 import { AskPreset, AskRequest, ChoosePlace, type AskFormAnswer, type PresetsAnswer, type StoredAsk } from '../../../shared/contracts/ask.ts'
 import { Ask, Id, type Tag } from '../../../shared/contracts/core.ts'
+import { EXTRA_SQL, PICKABLE_SQL, USABLE_SPOT_SQL, WALKED_SQL } from '../../core/pickable.ts'
 import { type Db, type RowOf, applyWrites, deleteRows, insertRow, updateRow } from '../../core/writes.ts'
 import type { AppEnv } from '../../env.ts'
 import { readBody } from '../../lib/body.ts'
@@ -83,6 +84,11 @@ routes.delete('/presets/:id', async (c) => {
   return c.json({ presets: await presetsOf(c.env.DB) } satisfies PresetsAnswer)
 })
 
+/** What a place shown for an ask may be shown as now, by the one predicate. Null: not at all. */
+const ROLE_NOW_SQL = `CASE WHEN ${USABLE_SPOT_SQL} THEN
+  CASE WHEN ${EXTRA_SQL} THEN 'extra' WHEN ${PICKABLE_SQL} AND ${WALKED_SQL} THEN 'already-been' WHEN ${PICKABLE_SQL} THEN k.role END
+END`
+
 /** A stored ask and what it showed, by id: what a place is like now is the place's own to say. */
 routes.get('/:id', async (c) => {
   const id = idIn(c.req.param('id'))
@@ -90,8 +96,10 @@ routes.get('/:id', async (c) => {
   const ask = row && readAsk(row.ask_json)
   if (!row || !ask) throw notFound('There is no such ask.')
   const { results: shown } = await c.env.DB.prepare(
-    `SELECT place_id, parking_spot_id, role, rank, drive_min, chosen_at FROM ask_picks WHERE ask_id = ?
-     ORDER BY CASE role WHEN 'pick' THEN 0 WHEN 'wildcard' THEN 1 WHEN 'already-been' THEN 2 ELSE 3 END, rank`,
+    `SELECT k.place_id, k.parking_spot_id, k.role, ${ROLE_NOW_SQL} AS role_now, k.rank, k.drive_min, k.chosen_at
+     FROM ask_picks k JOIN places p ON p.id = k.place_id LEFT JOIN parking_spots s ON s.id = k.parking_spot_id
+     WHERE k.ask_id = ?
+     ORDER BY CASE k.role WHEN 'pick' THEN 0 WHEN 'wildcard' THEN 1 WHEN 'already-been' THEN 2 ELSE 3 END, k.rank`,
   )
     .bind(id)
     .all<StoredAsk['shown'][number]>()

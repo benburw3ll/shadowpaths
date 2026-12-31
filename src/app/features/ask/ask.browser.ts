@@ -1,7 +1,7 @@
 // The ask as the owner makes it: with a thumb and nothing typed, its cards, and the same picks
 // again with no signal.
 import type { APIRequestContext } from '@playwright/test'
-import type { AskAnswer, AskFormAnswer, ShownPlace } from '../../../shared/contracts/ask.ts'
+import type { AskAnswer, AskFormAnswer, ShownPlace, StoredAsk } from '../../../shared/contracts/ask.ts'
 import { answer, builtUrl, expect, shot, test } from '../../../../tests/browser/harness.ts'
 
 const where = 'features/ask'
@@ -161,20 +161,62 @@ test('with no signal the last picks and the chosen place still open, and a new a
   problems.length = 0
 })
 
+test('a kept place that may no longer be shown is taken off the device, and one walked since moves', async ({ page, request }) => {
+  const { picked } = await askForReal(request)
+  const [first, second, third] = picked.picks as [ShownPlace, ShownPlace, ShownPlace]
+  const stored = await get<StoredAsk>(request, `/ask/${picked.id}`)
+  // One spot no road reaches keeps its estimate for good: opening the tab must not ask for it again.
+  await answer(page, 'GET', '/drive/status', { routed: 20, estimated: 1, todo: 0, service: true })
+  let batches = 0
+  page.on('request', (sent) => {
+    if (sent.url().includes('/drive/batch')) batches++
+  })
+  await answer(page, 'POST', '/ask', picked)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Find a walk' }).click()
+  await page.getByRole('article', { name: first.name }).getByRole('button', { name: 'Choose this one' }).click()
+  await expect(page.getByText('Chosen. It opens here with no signal too.')).toBeVisible()
+
+  // The first is rated never again, and the second is walked.
+  const roles = new Map<string, StoredAsk['shown'][number]['role_now']>([[first.place_id, null], [second.place_id, 'already-been']])
+  await answer(page, 'GET', `/ask/${picked.id}`, { ...stored, shown: stored.shown.map((row) => ({ ...row, role_now: roles.has(row.place_id) ? roles.get(row.place_id)! : row.role_now })) })
+  await page.goto('/?picks')
+  await expect(page.getByRole('article', { name: third.name })).toBeVisible()
+  await expect(page.getByRole('article', { name: second.name }).getByText("You've already been")).toBeVisible()
+  await expect(page.getByRole('article', { name: first.name })).toHaveCount(0)
+  await expect(page.getByText(`${first.name} can no longer be picked`)).toBeVisible()
+
+  // The device itself has let go of it: with no answer to check against, it is still gone.
+  await page.route(`**/api/v1/ask/${picked.id}`, () => undefined)
+  await page.goto('/?chosen')
+  await expect(page.getByRole('heading', { name: 'No place is chosen now' })).toBeVisible()
+  await page.goto('/?picks')
+  await expect(page.getByRole('article', { name: third.name })).toBeVisible()
+  await expect(page.getByRole('article', { name: first.name })).toHaveCount(0)
+  expect(batches).toBe(0)
+})
+
 test('too few and none at all each have their own words, and a link asks a stored ask again', async ({ page, request }) => {
   const { picked } = await askForReal(request)
   const asks: unknown[] = []
   let picks = picked.picks.slice(0, 1)
+  let wildcards = picked.wildcards
   await page.route('**/api/v1/ask', (route) => {
     asks.push(route.request().postDataJSON().ask)
-    return route.fulfill({ json: { ...picked, picks, wildcards: [], already_been: [], extras: [], notes: { ...picked.notes, too_few: true } } })
+    return route.fulfill({ json: { ...picked, picks, wildcards, already_been: [], extras: [], notes: { ...picked.notes, too_few: true } } })
   })
   await page.goto(`/?ask=${picked.id}`)
   await expect(page.getByText('Only 1 place fits between 30 and 50 minutes.')).toBeVisible()
   await expect(page).toHaveURL(/\/\?picks/)
   expect(asks).toEqual([picked.ask])
 
+  // A wildcard is not counted as a place that fits.
   picks = []
+  await page.goto(`/?ask=${picked.id}`)
+  await expect(page.getByText('No place you have not walked fits this ask between 30 and 50 minutes.')).toBeVisible()
+  await expect(page.getByRole('article', { name: wildcards[0]!.name })).toBeVisible()
+
+  wildcards = []
   await page.goto(`/?ask=${picked.id}`)
   await expect(page.getByRole('heading', { name: 'Nothing new fits' })).toBeVisible()
   await shot(page, where, 'nothing-fits')

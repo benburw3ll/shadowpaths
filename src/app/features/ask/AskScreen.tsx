@@ -16,7 +16,7 @@ import { Screen } from '../../ui/Screen.tsx'
 import { Failure, Loading, Skeleton } from '../../ui/States.tsx'
 import { tagIcon } from '../../ui/PlaceMark.tsx'
 import { Toggle } from '../../ui/Choice.tsx'
-import { type DriveRun, useDriveRun, useDriveStatus, worthARun } from '../drive/data.ts'
+import { type DriveRun, useDriveRun, useDriveStatus } from '../drive/data.ts'
 import { useStartPoints } from '../start/data.ts'
 import { copy } from './copy.ts'
 import { useAskForm, useChosenPick, useLastPicks, useOnline, useRunAsk, useStoredAsk } from './data.ts'
@@ -24,6 +24,7 @@ import { DriveWork } from './DriveWork.tsx'
 import { FromScreen } from './FromScreen.tsx'
 import { ChosenView, PicksView } from './Picks.tsx'
 import { PresetChips, SavePreset, sameAsk } from './Presets.tsx'
+import { useRecheck } from './recheck.ts'
 
 /** What the form opens with before there has been an ask. */
 const FIRST = { version: 1, drive_min: 40, walk_min: 45, tags: [], isolated: false } as const
@@ -36,18 +37,19 @@ export function AskScreen() {
   const form = useAskForm()
   const points = useStartPoints()
   const last = useLastPicks()
+  const checking = useRecheck(online)
 
   // With no signal there is nothing to ask, so what was kept is the screen. While the app has not
   // answered yet, or refuses, what was kept is still one tap away.
   const noForm = form.data === undefined || !points.data?.home
   const noSignal = !online || isNoSignal(form.error) || isNoSignal(points.error)
-  if (noForm && params.has('chosen')) return <ChosenView />
-  if (noForm && !noSignal && params.has('picks')) return <PicksView />
+  if (noForm && params.has('chosen')) return <ChosenView checking={checking} />
+  if (noForm && !noSignal && params.has('picks')) return <PicksView checking={checking} />
   if (noForm && noSignal && last.isFetched) {
     return (
       // Room for the shell's "No signal", which lies over the top of the screen.
       <div className="pt-11 desk:pt-0">
-        <PicksView offline onRetry={() => void Promise.all([form.refetch(), points.refetch()])} />
+        <PicksView offline checking={checking} onRetry={() => void Promise.all([form.refetch(), points.refetch()])} />
       </div>
     )
   }
@@ -55,7 +57,7 @@ export function AskScreen() {
     const failed = form.error ?? points.error
     return (
       <Screen title={copy.title} width="wide">
-        <Kept />
+        <Kept checking={checking} />
         {failed && !noSignal ? (
           <Failure error={failed} onRetry={() => void Promise.all([form.refetch(), points.refetch()])} />
         ) : (
@@ -70,10 +72,10 @@ export function AskScreen() {
       </Screen>
     )
   }
-  return <Asking form={form.data!} home={points.data!.home!} others={points.data!.others} />
+  return <Asking form={form.data!} home={points.data!.home!} others={points.data!.others} checking={checking} />
 }
 
-function Asking({ form, home, others }: { form: AskFormAnswer; home: StartPoint; others: readonly StartPoint[] }) {
+function Asking({ form, home, others, checking }: { form: AskFormAnswer; home: StartPoint; others: readonly StartPoint[]; checking: boolean }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [draft, setDraft] = useState<Ask | null>(null)
@@ -95,7 +97,9 @@ function Asking({ form, home, others }: { form: AskFormAnswer; home: StartPoint;
   const status = useDriveStatus(ask.start_point_id)
   const drives = useDriveRun(ask.start_point_id)
   const work = drives.start
-  const needsWork = status.data !== undefined && worthARun(status.data) && !drives.running && drives.ended === null
+  // An estimate is a drive already worked out. Trying one again is for Settings: here it would ask the
+  // service for the same spots each time the tab opens.
+  const needsWork = status.data !== undefined && status.data.todo > 0 && !drives.running && drives.ended === null
   useEffect(() => {
     if (needsWork) work()
   }, [needsWork, work])
@@ -110,8 +114,8 @@ function Asking({ form, home, others }: { form: AskFormAnswer; home: StartPoint;
     make(today(stored.data.ask), true)
   })
 
-  if (params.has('picks')) return <PicksView now={{ start: ask.start_point_id, drives, todo: status.data?.todo, today }} />
-  if (params.has('chosen')) return <ChosenView />
+  if (params.has('picks')) return <PicksView checking={checking} now={{ start: ask.start_point_id, drives, todo: status.data?.todo, today }} />
+  if (params.has('chosen')) return <ChosenView checking={checking} />
   if (params.has('from')) {
     return (
       <FromScreen
@@ -135,6 +139,7 @@ function Asking({ form, home, others }: { form: AskFormAnswer; home: StartPoint;
       busy={run.isPending || (again !== null && stored.isPending)}
       failed={run.error ?? stored.error}
       drives={drives}
+      checking={checking}
     />
   )
 }
@@ -149,9 +154,10 @@ interface FormProps {
   busy: boolean
   failed: Error | null
   drives: DriveRun
+  checking: boolean
 }
 
-function Form({ form, ask, from, onChange, onFill, onFind, busy, failed, drives }: FormProps) {
+function Form({ form, ask, from, onChange, onFill, onFind, busy, failed, drives, checking }: FormProps) {
   const { max_drive_min: maxDrive, flex_accept_min: flex, walk_pace_m_per_min: pace } = form.limits
   const band = driveBand(ask.drive_min, flex)
   const set = (part: Partial<Ask>) => onChange({ ...ask, ...part })
@@ -187,7 +193,7 @@ function Form({ form, ask, from, onChange, onFill, onFind, busy, failed, drives 
         </>
       }
     >
-      <Kept />
+      <Kept checking={checking} />
       <PresetChips presets={form.presets} ask={ask} onFill={onFill} />
       <DriveWork drives={drives} />
       <div className="grid gap-4 desk:grid-cols-2 desk:gap-6">
@@ -231,14 +237,14 @@ function Form({ form, ask, from, onChange, onFill, onFind, busy, failed, drives 
 }
 
 /** What this device kept: the place the owner is going to, and the picks they had last. */
-function Kept() {
+function Kept({ checking }: { checking: boolean }) {
   const chosen = useChosenPick()
   const last = useLastPicks()
   if (!chosen.data && !last.data) return null
   return (
     <nav aria-label={copy.kept} className="grid auto-cols-fr grid-flow-col gap-3 desk:gap-6">
-      {chosen.data && <KeptLink to="/?chosen" icon={Bookmark} title={chosen.data.value.place.name} about={copy.chosenTitle} />}
-      {last.data && <KeptLink to="/?picks" icon={History} title={copy.lastRow} about={ago(last.data.savedAt)} />}
+      {chosen.data && (checking ? <Skeleton className="h-19 rounded-control" /> : <KeptLink to="/?chosen" icon={Bookmark} title={chosen.data.value.place.name} about={copy.chosenTitle} />)}
+      {last.data && <KeptLink to="/?picks" icon={History} title={copy.lastRow} about={ago(last.data.value.created_at)} />}
     </nav>
   )
 }

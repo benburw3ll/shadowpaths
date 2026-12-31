@@ -71,12 +71,15 @@ export const AskAnswer = z.object({
 })
 export type AskAnswer = z.infer<typeof AskAnswer>
 
-/** `GET /api/v1/ask/:id`: an ask as it was made and what it showed, by id. */
+/**
+ * `GET /api/v1/ask/:id`: an ask as it was made and what it showed, by id. `role_now` is what each
+ * place may be shown as today, and null when it may not be shown at all.
+ */
 export const StoredAsk = z.object({
   id: Id,
   ask: Ask,
   created_at: Moment,
-  shown: z.array(z.object({ place_id: Id, parking_spot_id: Id.nullable(), role: AskPickRole, rank: Count, drive_min: Count.nullable(), chosen_at: Moment.nullable() })),
+  shown: z.array(z.object({ place_id: Id, parking_spot_id: Id.nullable(), role: AskPickRole, role_now: AskPickRole.nullable(), rank: Count, drive_min: Count.nullable(), chosen_at: Moment.nullable() })),
 })
 export type StoredAsk = z.infer<typeof StoredAsk>
 

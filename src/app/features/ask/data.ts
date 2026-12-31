@@ -1,5 +1,5 @@
 // What the ask screens read, write and keep on the device.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import { AskAnswer, AskFormAnswer, type AskPreset, ChoosePlace, PresetsAnswer, ShownPlace, StoredAsk } from '../../../shared/contracts/ask.ts'
@@ -34,9 +34,15 @@ export function useAskForm() {
   return useQuery({ queryKey: formKey, queryFn: () => api(AskFormAnswer, '/ask/form'), ...failFast })
 }
 
-/** An ask as it was made, for a link that asks it again. */
-export function useStoredAsk(id: string | null) {
-  return useQuery({ queryKey: ['ask', 'stored', id], queryFn: () => api(StoredAsk, `/ask/${encodeURIComponent(id!)}`), enabled: id !== null, ...failFast })
+/** An ask as it was made, and what its places may be shown as now. `always` reads it again each time the screen opens. */
+export function useStoredAsk(id: string | null, again?: 'always') {
+  return useQuery({
+    queryKey: ['ask', 'stored', id],
+    queryFn: () => api(StoredAsk, `/ask/${encodeURIComponent(id!)}`),
+    enabled: id !== null,
+    ...failFast,
+    ...(again && { refetchOnMount: again, refetchOnWindowFocus: again }),
+  })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -51,6 +57,22 @@ function useKept<T>(key: DeviceKey, schema: z.ZodType<T>) {
   return useQuery({ queryKey: keptKey(key), queryFn: () => readFromDevice(key, schema).catch(() => null), staleTime: Infinity, gcTime: Infinity, ...failFast })
 }
 
+/** Puts a copy in place of the one there was, on the screen and on the device. False: the device could not keep it. */
+export async function putKept<T>(client: QueryClient, key: DeviceKey, schema: z.ZodType<T>, kept: Kept<T>): Promise<boolean> {
+  client.setQueryData<Kept<T>>(keptKey(key), kept)
+  return keepOnDevice(key, schema, kept.value).then(
+    () => true,
+    () => false,
+  )
+}
+
+export async function dropKept(client: QueryClient, key: DeviceKey): Promise<void> {
+  client.setQueryData(keptKey(key), null)
+  await clearFromDevice(key).catch(() => undefined)
+}
+
+const keptNow = <T>(value: T): Kept<T> => ({ value, savedAt: new Date().toISOString() })
+
 export const useLastPicks = () => useKept('last-picks', AskAnswer)
 export const useChosenPick = () => useKept('chosen-pick', ChosenPick)
 
@@ -64,10 +86,9 @@ export function useRunAsk() {
   return useMutation({
     mutationFn: (ask: Ask) => api(AskAnswer, '/ask', { method: 'POST', body: { id: newId(), ask } }),
     onSuccess: async (answer) => {
-      client.setQueryData<Kept<AskAnswer>>(keptKey('last-picks'), { value: answer, savedAt: new Date().toISOString() })
       client.setQueryData<AskFormAnswer>(formKey, (form) => form && { ...form, last: answer.ask })
       // The picks are on the screen whether or not the device could keep them.
-      await keepOnDevice('last-picks', AskAnswer, answer).catch(() => undefined)
+      await putKept(client, 'last-picks', AskAnswer, keptNow(answer))
     },
     ...failFast,
   })
@@ -78,11 +99,7 @@ export function useChoose() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async (pick: ChosenPick): Promise<{ kept: boolean }> => {
-      client.setQueryData<Kept<ChosenPick>>(keptKey('chosen-pick'), { value: pick, savedAt: new Date().toISOString() })
-      const kept = await keepOnDevice('chosen-pick', ChosenPick, pick).then(
-        () => true,
-        () => false,
-      )
+      const kept = await putKept(client, 'chosen-pick', ChosenPick, keptNow(pick))
       // The record of it is only for later. With no signal the choice still stands.
       await api(ChoosePlace, `/ask/${pick.ask_id}/chosen`, { method: 'PUT', body: { place_id: pick.place.place_id } }).catch(() => undefined)
       return { kept }
@@ -95,12 +112,8 @@ export function useChoose() {
 export function useForget() {
   const client = useQueryClient()
   return async (pick: Kept<ChosenPick>): Promise<() => void> => {
-    client.setQueryData(keptKey('chosen-pick'), null)
-    await clearFromDevice('chosen-pick').catch(() => undefined)
-    return () => {
-      client.setQueryData(keptKey('chosen-pick'), pick)
-      void keepOnDevice('chosen-pick', ChosenPick, pick.value).catch(() => undefined)
-    }
+    await dropKept(client, 'chosen-pick')
+    return () => void putKept(client, 'chosen-pick', ChosenPick, pick)
   }
 }
 

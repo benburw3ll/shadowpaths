@@ -179,6 +179,25 @@ describe('what is kept', () => {
     expect((await chooseIt(placeId('Example Ghost Town'))).status).toBe(404)
   })
 
+  it('says what each place it showed may be shown as now', async () => {
+    const names = ['Example Mill Ruins', 'Fixture Tannery', 'Testbury Quarry Pond', 'Sample County Rail Bed', 'Mockford Grain Elevator']
+    await drives(Object.fromEntries(names.map((name) => [name, 40])))
+    await set({ 'ask.wildcards': 0 })
+    const { id } = await answerTo()
+    const now = async () => {
+      const { shown } = StoredAsk.parse(await (await call(`/api/v1/ask/${id}`)).json())
+      return Object.fromEntries(names.map((name) => [name, shown.find((row) => row.place_id === placeId(name))!.role_now]))
+    }
+    const asShown = { 'Example Mill Ruins': 'pick', 'Fixture Tannery': 'pick', 'Testbury Quarry Pond': 'pick', 'Sample County Rail Bed': 'already-been', 'Mockford Grain Elevator': 'extra' }
+    expect(await now()).toEqual(asShown)
+
+    await run(`UPDATE places SET state = 'retired', retired_reason = 'never-again' WHERE id = ?`, placeId('Example Mill Ruins'))
+    await run('UPDATE walks SET place_id = ? WHERE place_id = ?', placeId('Fixture Tannery'), placeId('Sample County Rail Bed'))
+    await run(`UPDATE parking_spots SET state = 'flagged' WHERE place_id = ?`, placeId('Testbury Quarry Pond'))
+    await run(`UPDATE places SET access = 'private' WHERE id = ?`, placeId('Mockford Grain Elevator'))
+    expect(await now()).toEqual({ ...asShown, 'Example Mill Ruins': null, 'Fixture Tannery': 'already-been', 'Testbury Quarry Pond': null, 'Mockford Grain Elevator': null })
+  })
+
   it('refuses a drive past the longest, a start point out of use, and an id that is no id', async () => {
     expect((await post(anAsk({ drive_min: 125 }))).status).toBe(400)
     expect((await post(anAsk({ start_point_id: fixtureId('start', 9) }))).status).toBe(404)

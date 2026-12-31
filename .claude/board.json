@@ -1,0 +1,64 @@
+{
+  "owner": "benburw3ll",
+  "repo": "benburw3ll/shadowpaths",
+  "project": 7,
+  "projectUrl": "https://github.com/users/benburw3ll/projects/7",
+  "visibility": "public",
+  "roadmap": "docs/ARCHITECTURE.md",
+  "buildOrderFile": "AGENTS.md",
+  "checkBoxes": [
+    "pnpm check"
+  ],
+  "pathPrefixes": [
+    ".claude",
+    ".github",
+    "docs",
+    "scripts"
+  ],
+  "areas": {
+    "Design": [],
+    "Security": [
+      "security"
+    ],
+    "Places": [
+      "area: places"
+    ],
+    "Sources": [
+      "area: sources"
+    ],
+    "Ask": [
+      "area: ask"
+    ],
+    "Log": [
+      "area: log"
+    ],
+    "Taste": [
+      "area: taste"
+    ],
+    "App": [
+      "area: app"
+    ],
+    "CI and tooling": [
+      "area: ci"
+    ],
+    "Docs and decisions": [
+      "area: docs"
+    ]
+  },
+  "labels": [
+    "adr",
+    "area: app",
+    "area: ask",
+    "area: ci",
+    "area: docs",
+    "area: log",
+    "area: places",
+    "area: sources",
+    "area: taste",
+    "later",
+    "parked",
+    "security"
+  ],
+  "loreMap": null,
+  "codex": false
+}

@@ -1,0 +1,103 @@
+# Runs on every PR and on main. Actions are pinned to full commit SHAs (Dependabot keeps them current).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Where the jobs run. With the repo variable CI_RUNNER unset they run on GitHub's runners. Set to
+# a runner label they run on the owner's own self-hosted runners, which cost no Actions minutes
+# (the ci-runners skill sets them up). The variable is set per private repo. Unset CI_RUNNER before
+# the repo is ever made public: a public repo's PRs must never run on the owner's machine. Steps only
+# GitHub's runners need carry `if: ${{ !vars.CI_RUNNER }}`; the owner's runners have no docker, so
+# they run the gitleaks binary instead of its image. A dev server in a job takes a free port.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The gate (pnpm check locally). When it grows past a few minutes, split it into jobs side by side
+  # (lint, typecheck, test) and add each to the fan-in job's `needs`, so a PR waits for its longest
+  # part, not for the sum of them.
+  checks:
+    name: checks
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The owner's runners keep node_modules between runs: the checkout's own clean fails on
+          # long paths there and re-clones every job.
+          clean: ${{ !vars.CI_RUNNER }}
+      - name: Clean the kept workspace, keeping node_modules
+        if: ${{ vars.CI_RUNNER }}
+        run: git -c core.longpaths=true clean -ffdx -e node_modules
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        # The owner's runners have pnpm on their PATH; downloading it again costs seconds a job.
+        if: ${{ !vars.CI_RUNNER }}
+        with:
+          # Its own folder per runner: several self-hosted runners share one home directory.
+          dest: ${{ runner.tool_cache }}/setup-pnpm
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          # GitHub's runners cache between runs; never a cache on the owner's runners (the kept
+          # workspace is their cache).
+          cache: ${{ !vars.CI_RUNNER && 'pnpm' || '' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  secrets:
+    name: gitleaks (full history)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          # One workspace per runner serves every job, so this one keeps node_modules too.
+          clean: ${{ !vars.CI_RUNNER }}
+      - name: Clean the kept workspace, keeping node_modules
+        if: ${{ vars.CI_RUNNER }}
+        run: git -c core.longpaths=true clean -ffdx -e node_modules
+      - name: Scan every commit for secrets (the runner's own gitleaks)
+        if: ${{ vars.CI_RUNNER }}
+        run: gitleaks git "$GITHUB_WORKSPACE" --redact --no-banner --verbose
+      - name: Scan every commit for secrets
+        if: ${{ !vars.CI_RUNNER }}
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --no-banner --verbose
+
+  # The merge gate: green only when every part succeeded. merge-green.sh waits for a check-run with
+  # exactly this name. It runs even when a part failed, was skipped or was cancelled (`if: always()`)
+  # and then fails, because a ruleset counts a skipped required check as passing.
+  gate:
+    name: pnpm check
+    needs: [checks, secrets]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the gate succeeded
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          SECRETS: ${{ needs.secrets.result }}
+        run: |
+          echo "checks=$CHECKS secrets=$SECRETS"
+          for result in "$CHECKS" "$SECRETS"; do
+            case "$result" in
+              success) ;;
+              *) echo "::error::a part of the gate ended '$result'"; exit 1 ;;
+            esac
+          done

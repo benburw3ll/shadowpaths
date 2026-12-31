@@ -59,3 +59,29 @@ test('a place that can not be picked says why', async ({ page }) => {
   await expect(page.getByText('Where it is')).toBeVisible()
   await shot(page, WHERE, 'place-lacks', { fullPage: true })
 })
+
+test('a place seen only from the road says to look from the road', async ({ page }) => {
+  await open(page, 'Demo Smokestack')
+  await expect(page.getByText(/^Look from the road\. You may not walk here/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'What is known' })).toContainText('Look from the road')
+})
+
+test('a parking spot the owner called bad is marked as not counting', async ({ page }) => {
+  await open(page, 'Test Overlook Ruins')
+  const spots = page.getByRole('region', { name: 'Parking', exact: true }).getByRole('listitem')
+  await expect(spots).toHaveCount(1)
+  await expect(spots).toContainText('Pull-off')
+  await expect(spots).toContainText('Does not count: you said the parking was bad')
+  await expect(page.getByText('The one a pick shows')).toHaveCount(0)
+})
+
+for (const [name, why] of [
+  ['Demo Drive-In', 'Retired: it is not there any more.'],
+  ['Sample Silo Farm', 'Retired: it is private, posted or fenced. It stays out for good.'],
+] as const) {
+  test(`a retired place says why: ${name}`, async ({ page }) => {
+    await open(page, name, /^Retired/)
+    await expect(page.getByText(why)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Log a walk here' })).toHaveCount(0)
+  })
+}

@@ -120,3 +120,27 @@ test('Settings shows the budget to read only, and the way to the last dig', asyn
   await page.getByRole('link', { name: /The last dig/ }).click()
   await expect(page.getByRole('heading', { name: 'No dig yet' })).toBeVisible()
 })
+
+test('the wait can be left and opened again while the dig goes on', async ({ page }) => {
+  await answer(page, 'GET', '/digs/budget', { ...BUDGET, refusal: 'busy', running_id: ID })
+  await shows(page, WAITING)
+  await page.goto(`/digs/${ID}`)
+  const step = (words: string) => page.getByRole('listitem').filter({ hasText: words })
+  await expect(page.getByRole('heading', { name: 'Digging' })).toBeVisible()
+  await expect(step('Looking through the web')).toHaveAttribute('aria-current', 'step')
+
+  // Off to another tab and back again, with the app still open.
+  await page.getByRole('link', { name: 'Places', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Places', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Digging' })).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Digging' })).toBeVisible()
+
+  // The app opened anew, by way of the button. The dig has gone on without the screen.
+  await shows(page, { ...WAITING, status: 'checking' })
+  await page.goto('/gallery/dig')
+  await page.getByRole('link', { name: 'See how it is going' }).click()
+  await expect(page).toHaveURL(new RegExp(`/digs/${ID}$`))
+  await expect(page.getByRole('heading', { name: 'Digging' })).toBeVisible()
+  await expect(step('Checking each find on the map')).toHaveAttribute('aria-current', 'step')
+})

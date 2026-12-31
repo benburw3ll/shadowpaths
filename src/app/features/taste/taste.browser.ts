@@ -56,3 +56,21 @@ test('with no cards the page says how it fills in', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Kinds of place' })).toBeVisible()
   await expect(page.getByText('No lean yet')).toBeVisible()
 })
+
+test('no card’s note is on the page, with every row that has walks behind it opened', async ({ page }) => {
+  const read = async (path: string) => (await page.request.get(`/api/v1${path}`)).json()
+  const { walks } = (await read('/walks')) as { walks: { id: string }[] }
+  const cards = await Promise.all(walks.map(async ({ id }) => ((await read(`/walks/${id}`)) as { card: { note: string | null } | null }).card))
+  const notes = cards.flatMap((card) => card?.note ?? [])
+  expect(notes.length).toBeGreaterThan(1)
+
+  await page.goto('/taste')
+  const rows = page.getByRole('main').locator('button[aria-expanded]')
+  await expect(rows.first()).toBeVisible()
+  for (const row of await rows.all()) {
+    await row.click()
+    await expect(row).toHaveAttribute('aria-expanded', 'true')
+    const shown = await page.content()
+    for (const note of notes) expect(shown).not.toContain(note)
+  }
+})

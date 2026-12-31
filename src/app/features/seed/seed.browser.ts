@@ -132,3 +132,25 @@ test('a walk rated never again asks before it takes its place off the list, and 
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => sent).toEqual([{ place_id: expect.any(String) as unknown }, { place_id: null }])
 })
+
+test('never again, once it is confirmed, takes the place off the list', async ({ page }) => {
+  const placeOf = async () => {
+    const { places } = (await (await page.request.get('/api/v1/seed/places')).json()) as SeedPlacesAnswer
+    return places.find((one) => one.name === 'Mock Schoolhouse')!.place
+  }
+  const { id: school } = await placeOf()
+  await page.goto('/places/seed')
+  const row = page.getByRole('listitem').filter({ hasText: 'Mock Schoolhouse' })
+  await row.getByRole('button', { name: 'Never again' }).click()
+  await page.getByRole('dialog', { name: 'Never go back to Mock Schoolhouse?' }).getByRole('button', { name: 'Never again' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(row.getByRole('button', { name: 'Never again' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toContainText('Out for good')
+  expect(await placeOf()).toMatchObject({ id: school, state: 'retired', retired_reason: 'never-again' })
+
+  // Its own page says so too. Then it goes back as the next test expects it.
+  await page.goto(`/places/${school}`)
+  await expect(page.getByText('Retired: you said never again.')).toBeVisible()
+  expect((await page.request.put(`/api/v1/seed/places/${school}/walked`, { data: { walked: false } })).ok()).toBe(true)
+  expect(await placeOf()).toMatchObject({ state: 'unlocated', retired_reason: null })
+})

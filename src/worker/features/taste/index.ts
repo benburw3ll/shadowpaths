@@ -3,8 +3,7 @@
 // owner's corrections. It changes the order of places that passed the pick rule and never adds one.
 //
 // The ask calls `loadTaste()` once and `scorePlace()` for each place it ranks.
-import { type PlaceFacts, type Rating, type TasteScore, type TasteVerdict, isolatedAnswer } from '../../../shared/contracts/core.ts'
-import type { NamedTasteReason } from '../../../shared/contracts/taste.ts'
+import { type PlaceFacts, type Rating, type TasteReason, type TasteScore, type TasteVerdict, isolatedAnswer } from '../../../shared/contracts/core.ts'
 import type { Settings } from '../../../shared/settings/index.ts'
 import { tasteSettings } from '../../../shared/settings/taste.ts'
 import type { PlaceRow } from '../../core/places.ts'
@@ -160,7 +159,7 @@ export function scorePlace(taste: Taste, facts: PlaceFacts): TasteScore {
 }
 
 /** The reason a signal gives this place, or null when nothing but the place itself is behind it. */
-function reasonFor(key: string, signal: TasteSignal, placeId: string): NamedTasteReason | null {
+function reasonFor(key: string, signal: TasteSignal, placeId: string): TasteReason | null {
   const { walks, loved, verdict, example } = signal
   if (verdict !== null) return { key, from: 'correction', walks, loved, verdict }
   const itself = example?.place_id === placeId

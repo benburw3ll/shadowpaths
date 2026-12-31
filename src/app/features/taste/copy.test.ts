@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LAND_KINDS, PARKING_KINDS } from '../../../shared/contracts/core.ts'
-import type { NamedTasteReason } from '../../../shared/contracts/taste.ts'
+import type { TasteReason } from '../../../shared/contracts/core.ts'
 import { copy, reasonLine } from './copy.ts'
 
-const learned = (key: string, loved: number, example?: string): NamedTasteReason => ({ key, from: 'learned', walks: loved, loved, ...(example ? { example } : {}) })
+const learned = (key: string, loved: number, example?: string): TasteReason => ({ key, from: 'learned', walks: loved, loved, ...(example ? { example } : {}) })
 
 describe('a reason as one line', () => {
   it.each([

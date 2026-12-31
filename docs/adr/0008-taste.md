@@ -38,7 +38,7 @@ The owner has not chosen between the ways taste could show itself. This record t
 - Every read of taste reads every card. At a few hundred cards that is a few hundred rows and well within the free plan. At several thousand it would be time to keep the sums.
 - Signals are counted one by one, so taste can't learn "ruins, but only with nobody there". With few cards it would be guessing anyway.
 - What most places share, such as parking in a lot, gathers votes fast and says little. It moves every such place by the same amount, so it hardly changes the order, but it can turn up as a reason. If it does so too often, the owner can ignore it, or parking can be left out of the reasons.
-- `TasteReason` in `src/shared/contracts/core.ts` needs an optional `example`, or the name of the walk is dropped on the way to the screen and the line falls back to the count.
+- `TasteReason` in `src/shared/contracts/core.ts` has an optional `example`, the name of that walk's place. A reason that names none falls back to the count.
 
 ## Alternatives considered
 

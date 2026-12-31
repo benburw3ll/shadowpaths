@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDatabase, env, rowsOf } from '../../../../tests/worker/db.ts'
-import type { PlaceFacts, Rating, TasteVerdict } from '../../../shared/contracts/core.ts'
+import { type PlaceFacts, type Rating, TasteScore, type TasteVerdict } from '../../../shared/contracts/core.ts'
 import { newId } from '../../../shared/ids.ts'
 import { createPlace, setFact, tagPlace, writesOf } from '../../core/places.ts'
 import { applyWrites, insertRow } from '../../core/writes.ts'
@@ -52,6 +52,8 @@ describe('what the cards say', () => {
     // The latest loved walk is the one named.
     expect(ruins.reasons).toEqual([{ key: 'tag:ruins', from: 'learned', walks: 3, loved: 3, example: 'Example Mill Ruins' }])
     expect(cemetery).toEqual({ score: 0, reasons: [] })
+    // Its name is still there once the ask has read it back.
+    expect(TasteScore.parse(ruins).reasons[0]!.example).toBe('Example Mill Ruins')
   })
 
   it('moves less for one card than for three of the same', async () => {

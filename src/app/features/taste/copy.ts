@@ -1,7 +1,7 @@
 // Taste: every word its screens show. There is one language, and the words more than one
 // feature shows (badges, states) are in src/app/ui/copy.ts.
 import type { TasteReason, TasteVerdict } from '../../../shared/contracts/core.ts'
-import type { Lean, NamedTasteReason, TasteGroup } from '../../../shared/contracts/taste.ts'
+import type { Lean, TasteGroup } from '../../../shared/contracts/taste.ts'
 
 export const copy = {
   title: 'Taste',
@@ -77,9 +77,8 @@ const JOINS: Readonly<Record<string, string>> = { tag: 'tagged', isolated: 'with
  * A reason as one line, for a pick's card. It names a real walk when the reason brings one, and
  * counts walks: never a score, and never a share of anything.
  */
-export function reasonLine(reason: TasteReason | NamedTasteReason): string {
-  const { key, from, loved } = reason
-  const example = 'example' in reason ? reason.example : undefined
+export function reasonLine(reason: TasteReason): string {
+  const { key, from, loved, example } = reason
   const name = signalName(key)
   if (from === 'correction') return `You asked for more: ${name}`
 

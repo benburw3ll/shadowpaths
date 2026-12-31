@@ -1,11 +1,7 @@
 // Taste: the shapes its API takes and answers with, shared by the Worker and the app.
 // The stored choices and the types more than one feature uses are in ./core.ts.
 import { z } from 'zod'
-import { TasteReason, TasteVerdict } from './core.ts'
-
-/** A reason that names a real walk: the place of the latest loved one behind it. */
-export const NamedTasteReason = TasteReason.extend({ example: z.string().optional() })
-export type NamedTasteReason = z.infer<typeof NamedTasteReason>
+import { TasteVerdict } from './core.ts'
 
 /** The groups of the taste page, in their order. */
 export const TASTE_GROUPS = ['tag', 'walk', 'isolated', 'land', 'parking'] as const

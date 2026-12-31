@@ -105,7 +105,9 @@ export async function saveWalk(db: Db, id: string, input: WalkInput, now: Date):
   const place = await placeFor(db, input, at)
   const placeId = place.place.id
   if (before && before.walk.place_id !== placeId) throw conflict('That walk was at another place. Delete it, and log it again.')
-  if (input.parking_spot_id !== null && !place.spots.some((spot) => spot.id === input.parking_spot_id)) throw badRequest('That parking spot does not belong to this place.')
+  // A walk that moved here when two places became one keeps the spot it was logged with.
+  const newSpot = input.parking_spot_id !== null && input.parking_spot_id !== before?.walk.parking_spot_id
+  if (newSpot && !place.spots.some((spot) => spot.id === input.parking_spot_id)) throw badRequest('That parking spot does not belong to this place.')
 
   const walk: WalkRow = { ...(before?.walk ?? { id, place_id: placeId, origin: 'log', memo: null, created_at: at }), walked_on: input.walked_on, parking_spot_id: input.parking_spot_id }
   const writes = walkWrites(walk, input.card, before, at)
@@ -141,15 +143,16 @@ function walkWrites(walk: WalkRow, answers: CardAnswers, before: { walk: WalkRow
 /**
  * Removes a walk that was logged in the app, with its card and what the card did to the place. A
  * place that came with this walk and holds nothing else goes too, so Undo leaves nothing behind.
- * One that is gone already is done. A place retired by the card stays retired: bringing it back is
- * an action of its own.
+ * One that is gone already is done. A place retired by the card stays retired, a new one too, unless
+ * the owner asks for it back in the same step (`bringBack`), as Undo does.
  */
-export async function removeWalk(db: Db, id: string, now: Date): Promise<void> {
+export async function removeWalk(db: Db, id: string, { bringBack: wanted }: { bringBack: boolean }, now: Date): Promise<void> {
   const found = await stored(db, id)
   if (found === null) return
   if (found.walk.origin !== 'log') throw refused('That walk came with your history, so it stays.')
   const gone = [deleteRows('cards', { walk_id: id }), deleteRows('walks', { id })]
-  const cameWith = await placeThatCameWith(db, found.walk)
+  const back = wanted && (await tookPlaceOut(db, found.walk))
+  const cameWith = await placeThatCameWith(db, found.walk, back)
   if (cameWith !== null) {
     await applyWrites(db, [...gone, deleteRows('checks', { place_id: cameWith }), deleteRows('places', { id: cameWith })])
     return
@@ -160,16 +163,33 @@ export async function removeWalk(db: Db, id: string, now: Date): Promise<void> {
     return
   }
   const before = visitOf(found.walk, cardOf(found.card), found.card.created_at)
-  const draft = applyCard(place, { before, after: null, record: await historyOf(db, place.place.id, id), now: now.toISOString() })
-  await applyWrites(db, [...gone, ...writesOf(draft)])
+  const at = now.toISOString()
+  const draft = applyCard(place, { before, after: null, record: await historyOf(db, place.place.id, id), now: at })
+  await applyWrites(db, [...gone, ...writesOf(back ? bringBack(draft, at) : draft)])
 }
 
-/** The place that was added with this walk, while nobody has said or found anything else about it. */
-async function placeThatCameWith(db: Db, walk: WalkRow): Promise<string | null> {
+/** Whether this walk's card is what retired its place, and nobody has brought it back since. */
+async function tookPlaceOut(db: Db, walk: WalkRow): Promise<boolean> {
+  const last = await db
+    .prepare(
+      `SELECT c.evidence_note AS walk_id FROM checks c JOIN places p ON p.id = c.place_id
+        WHERE p.id = ? AND p.state = 'retired' AND p.retired_reason = 'never-again' AND c.fact = 'state' ORDER BY c.rowid DESC LIMIT 1`,
+    )
+    .bind(walk.place_id)
+    .first<{ walk_id: string | null }>()
+  return last?.walk_id === walk.id
+}
+
+/**
+ * The place that was added with this walk, while nobody has said or found anything else about it. A
+ * retired one is kept, so that no source can add it again, unless it is being brought back.
+ */
+async function placeThatCameWith(db: Db, walk: WalkRow, back: boolean): Promise<string | null> {
   const place = await db
     .prepare(
       `SELECT p.id FROM places p
         WHERE p.id = ? AND p.source = 'owner' AND p.created_at = ? AND p.source_ref IS NULL
+          AND (p.state <> 'retired' OR ?) AND p.summary IS NULL AND p.land_kind IS NULL AND p.standout = 0
           AND NOT EXISTS (SELECT 1 FROM walks x WHERE x.place_id = p.id AND x.id <> ?)
           AND NOT EXISTS (SELECT 1 FROM checks x WHERE x.place_id = p.id AND x.source <> 'card' AND x.fact <> 'state' AND x.checked_at <> p.created_at)
           AND NOT EXISTS (SELECT 1 FROM parking_spots x WHERE x.place_id = p.id)
@@ -179,7 +199,7 @@ async function placeThatCameWith(db: Db, walk: WalkRow): Promise<string | null> 
           AND NOT EXISTS (SELECT 1 FROM dig_finds x WHERE x.place_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM places x WHERE x.merged_into_id = p.id)`,
     )
-    .bind(walk.place_id, walk.created_at, walk.id)
+    .bind(walk.place_id, walk.created_at, back ? 1 : 0, walk.id)
     .first<{ id: string }>()
   return place?.id ?? null
 }

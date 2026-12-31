@@ -95,13 +95,23 @@ function useForgetRest() {
   return () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'start' && queryKey[1] !== 'one', refetchType: 'none' })
 }
 
-/** Saves the whole walk. One save follows another, so the last tap is the one that stands. */
+/** What is done to one walk is done in turn, so the last tap is the one that stands. */
+const inTurn = (id: string) => ({ id: `walk-${id}` })
+const removeKey = (id: string) => ['walks', 'remove', id] as const
+
+/** Whether a walk is gone or on its way out. A save after that would log it again. */
+export function useIsTakenAway(id: string) {
+  const client = useQueryClient()
+  return () => client.getMutationCache().find({ mutationKey: removeKey(id), predicate: ({ state }) => state.status !== 'error' }) !== undefined
+}
+
+/** Saves the whole walk. */
 export function useSaveWalk(id: string) {
   const client = useQueryClient()
   const forgetRest = useForgetRest()
   return useMutation({
     mutationFn: (walk: WalkInput) => api(WalkSaved, `/walks/${id}`, { method: 'PUT', body: walk }),
-    scope: { id: `walk-${id}` },
+    scope: inTurn(id),
     onSuccess: ({ walk }) => {
       client.setQueryData(walkKey(id), walk)
       void forgetRest()
@@ -116,6 +126,7 @@ export function useBringPlaceBack(id: string) {
   const forgetRest = useForgetRest()
   return useMutation({
     mutationFn: () => api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' }),
+    scope: inTurn(id),
     onSuccess: ({ walk }) => {
       client.setQueryData(walkKey(id), walk)
       void forgetRest()
@@ -132,11 +143,9 @@ export function useRemoveWalk(id: string) {
   const client = useQueryClient()
   const forgetRest = useForgetRest()
   return useMutation({
-    mutationFn: async ({ bringBack }: { bringBack: boolean }) => {
-      const place = client.getQueryData<WalkView>(walkKey(id))?.place
-      if (bringBack && place?.retired_reason === 'never-again') await api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' })
-      return api(WalkDeleted, `/walks/${id}`, { method: 'DELETE' })
-    },
+    mutationKey: removeKey(id),
+    mutationFn: ({ bringBack }: { bringBack: boolean }) => api(WalkDeleted, `/walks/${id}${bringBack ? '?bring_back=1' : ''}`, { method: 'DELETE' }),
+    scope: inTurn(id),
     onSuccess: () => {
       client.removeQueries({ queryKey: walkKey(id) })
       void forgetRest()

@@ -57,10 +57,13 @@ routes.put('/:id', async (c) => {
   return c.json((await saveWalk(c.env.DB, id, input, new Date())) satisfies WalkSaved)
 })
 
-/** Takes a logged walk back, with what its card did to the place. */
+/**
+ * Takes a logged walk back, with what its card did to the place. With `?bring_back=1` a place this
+ * walk retired as never again comes back too, in the same transaction.
+ */
 routes.delete('/:id', async (c) => {
   const id = idIn(c.req.param('id'))
-  await removeWalk(c.env.DB, id, new Date())
+  await removeWalk(c.env.DB, id, { bringBack: c.req.query('bring_back') === '1' }, new Date())
   return c.json({ id } satisfies WalkDeleted)
 })
 

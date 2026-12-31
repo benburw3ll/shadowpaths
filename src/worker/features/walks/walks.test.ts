@@ -5,7 +5,9 @@ import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { type CardAnswers, PlaceSearchAnswer, type WalkInput, WalkPlace, WalkList, WalkMap, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
 import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
-import { type SpotRow, changePlace, setFact } from '../../core/places.ts'
+import { type SpotRow, changePlace, describePlace, loadPlace, mergeInto, setFact, writesOf } from '../../core/places.ts'
+import { applyWrites } from '../../core/writes.ts'
+import { routes } from './routes.ts'
 
 const MILL = placeId('Example Mill Ruins')
 
@@ -67,6 +69,21 @@ describe('logging a walk', () => {
   })
 })
 
+describe('a walk whose place became one with another', () => {
+  it('keeps the spot it was logged with, and its card can still be answered', async () => {
+    const [id, from] = [newId(), placeId('Fixture Brickworks')]
+    const [spot] = await spotsOf(from)
+    await saved(id, walk({ place_id: from, parking_spot_id: spot!.id, card: card({ people: null }) }))
+    const at = new Date().toISOString()
+    const merged = mergeInto((await loadPlace(env.DB, from))!, (await loadPlace(env.DB, MILL))!, at)
+    await applyWrites(env.DB, [...writesOf(merged.from), ...writesOf(merged.into)])
+
+    const { walk: view } = await saved(id, walk({ parking_spot_id: spot!.id, card: card({ people: 'crowded' }) }))
+    expect(view).toMatchObject({ place: { id: MILL }, parking_spot: { id: spot!.id }, card: { people: 'crowded' } })
+    expect((await put(id, walk({ parking_spot_id: (await spotsOf(placeId('Exampleton Trestle')))[0]!.id }))).status).toBe(400)
+  })
+})
+
 describe('somewhere new', () => {
   it('is unlocated by its name alone and a candidate with a pin, on the owner\'s word, and no pick', async () => {
     for (const [at, state] of [[null, 'unlocated'], [{ lat: 30.61, lon: -39.52 }, 'candidate']] as const) {
@@ -98,6 +115,40 @@ describe('taking a walk back', () => {
     await changePlace(env.DB, place, later, (draft) => setFact(draft, { fact: 'location', value: { lat: 30.61, lon: -39.52 }, source: 'owner', checked_at: later }))
     expect((await call(`/api/v1/walks/${id}`, { method: 'DELETE' })).status).toBe(200)
     expect(await rowsOf('SELECT name, state FROM places WHERE id = ?', place)).toEqual([{ name: 'Sample Weir', state: 'candidate' }])
+  })
+
+  it("keeps a place that came with the walk and holds the owner's own words", async () => {
+    const [id, place] = [newId(), newId()]
+    await saved(id, walk({ place_id: null, new_place: { id: place, name: 'Sample Weir', at: null } }))
+    await changePlace(env.DB, place, new Date().toISOString(), (draft) => describePlace(draft, { summary: 'A stone weir with a fish ladder.' }, { source: 'owner', at: new Date().toISOString() }))
+    expect((await call(`/api/v1/walks/${id}`, { method: 'DELETE' })).status).toBe(200)
+    expect(await rowsOf('SELECT summary FROM places WHERE id = ?', place)).toEqual([{ summary: 'A stone weir with a fish ladder.' }])
+  })
+
+  it('leaves a place out for good after a never again, a new one too, and Undo takes back both in one step', async () => {
+    const stateOf = (id: string) => rowsOf('SELECT state, retired_reason FROM places WHERE id = ?', id)
+    const never = (over: Partial<WalkInput> = {}) => walk({ card: card({ rating: 'never-again', parking: null }), ...over })
+    const out = [{ state: 'retired', retired_reason: 'never-again' }]
+    const fresh = () => ({ place_id: null, new_place: { id: newId(), name: 'Sample Weir', at: { lat: 30.61, lon: -39.52 } } })
+
+    const [deleted, undone] = [fresh(), fresh()]
+    for (const [place, query] of [[deleted, ''], [undone, '?bring_back=1']] as const) {
+      const id = newId()
+      await saved(id, never(place))
+      expect((await call(`/api/v1/walks/${id}${query}`, { method: 'DELETE' })).status).toBe(200)
+    }
+    expect(await stateOf(deleted.new_place.id)).toEqual(out)
+    expect(await stateOf(undone.new_place.id)).toEqual([])
+
+    // At a place in the list, only the walk that took it out brings it back.
+    const [first, second] = [newId(), newId()]
+    await saved(first, never())
+    await saved(second, never())
+    expect((await call(`/api/v1/walks/${second}?bring_back=1`, { method: 'DELETE' })).status).toBe(200)
+    expect(await stateOf(MILL)).toEqual(out)
+    expect((await call(`/api/v1/walks/${first}?bring_back=1`, { method: 'DELETE' })).status).toBe(200)
+    expect(await stateOf(MILL)).toEqual([{ state: 'checked', retired_reason: null }])
+    expect(await pickable(MILL)).toBe(true)
   })
 
   it('leaves a walk from the seed where it is', async () => {
@@ -166,7 +217,22 @@ describe('reading the log', () => {
 })
 
 describe('what the owner typed stays private', () => {
-  it('is in no address, no log line and no error', async () => {
+  it('has no way into an address: each names a walk or a place by its id, and nothing else', async () => {
+    const paths = [...new Set(routes.routes.map(({ path }) => path))]
+    expect(paths.flatMap((path) => path.match(/:\w+/g) ?? []).every((part) => part === ':id')).toBe(true)
+    for (const { method, path } of routes.routes.filter((route) => route.path.includes(':id'))) {
+      for (const typed of ['Sample Weir', 'Owls in the wheel pit.', '30.61,-39.52']) {
+        const response = await call(`/api/v1/walks${path.replace(':id', encodeURIComponent(typed))}`, method === 'PUT' ? { method, json: walk() } : { method })
+        expect(response.status, `${method} ${path}`).toBe(404)
+      }
+    }
+    // The one address the API itself hands out is the next page's.
+    const { next } = WalkList.parse(await (await call('/api/v1/walks')).json())
+    if (next !== null) expect(next).toMatch(/^(none|\d{4}-\d\d-\d\d)_[0-9a-f-]{36}$/)
+    expect((await call('/api/v1/walks?after=Sample%20Weir')).status).toBe(400)
+  })
+
+  it('is in no log line and no error', async () => {
     const lines: string[] = []
     const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.map(String).join(' '))))
     const secret = walk({ place_id: null, new_place: { id: newId(), name: 'Sample Weir', at: { lat: 30.61, lon: -39.52 } } })

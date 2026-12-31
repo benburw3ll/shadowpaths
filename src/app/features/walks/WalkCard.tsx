@@ -17,7 +17,7 @@ import { Screen } from '../../ui/Screen.tsx'
 import { Loaded } from '../../ui/States.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { copy } from './copy.ts'
-import { useSaveWalk, useWalk, useWalkPlace } from './data.ts'
+import { useIsTakenAway, useSaveWalk, useWalk, useWalkPlace } from './data.ts'
 import { ratingIcons } from './RatingSlabs.tsx'
 import { Retired } from './Retired.tsx'
 import { SaveTrouble } from './SaveTrouble.tsx'
@@ -57,6 +57,7 @@ const asYesNo = (answer: boolean | null) => (answer === null ? undefined : answe
 function CardForm({ walk, place }: { walk: WalkView; place: NonNullable<WalkView['place']> }) {
   const toast = useToast()
   const save = useSaveWalk(walk.id)
+  const isTakenAway = useIsTakenAway(walk.id)
   const offered = useWalkPlace(place.id)
   const [said, setSaid] = useState<Said>({})
   const [answers, setAnswers] = useState<Answers>(() => ({
@@ -80,7 +81,8 @@ function CardForm({ walk, place }: { walk: WalkView; place: NonNullable<WalkView
 
   const send = (now: Answers) => {
     const { rating, walked_on, parking_spot_id, ...rest } = now
-    if (rating === undefined) return
+    // The note saves on a pause, which may end after the owner tapped Undo.
+    if (rating === undefined || isTakenAway()) return
     const body: WalkInput = { walked_on, place_id: place.id, new_place: null, parking_spot_id, card: { rating, ...rest } }
     // The screen says so itself while it is open. Once the owner has left, a toast does.
     save.mutateAsync(body).then(

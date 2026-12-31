@@ -91,6 +91,27 @@ test('the rest of the card is saved as it is tapped, and is there after a reload
   expect((await page.request.delete(`/api/v1/walks/${loggedId(page)}`)).ok()).toBe(true)
 })
 
+test('Undo just after typing a note leaves nothing logged', async ({ page }) => {
+  for (const leaveFocus of [false, true]) {
+    await page.goto(`/walks/new?place=${MILL}`)
+    await page.getByRole('button', { name: 'Loved it' }).click()
+    const note = page.getByRole('textbox', { name: 'Note' })
+    await note.fill('Owls in the wheel pit.')
+    const id = loggedId(page)
+    // Whichever is sent first is answered last, unless one waits for the other.
+    await page.route(`**/api/v1/walks/${id}*`, async (route) => {
+      await new Promise((done) => setTimeout(done, route.request().method() === 'PUT' ? 1200 : 1000))
+      await route.continue()
+    })
+    // A tap on a phone may leave the note focused, so its save comes on the pause instead.
+    if (leaveFocus) await page.getByRole('button', { name: 'Undo' }).evaluate((button: HTMLElement) => button.click())
+    else await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(page.getByText('Taken back. Nothing was logged.')).toBeVisible()
+    await page.waitForTimeout(1500)
+    expect((await page.request.get(`/api/v1/walks/${id}`)).status()).toBe(404)
+  }
+})
+
 test('with the network off the answer stays on the screen, and nothing is kept on the device', async ({ page, context, problems }) => {
   await choose(page, MILL)
   await expect(page.getByRole('heading', { name: 'Example Mill Ruins' })).toBeVisible()
@@ -114,6 +135,8 @@ test('with the network off the answer stays on the screen, and nothing is kept o
 })
 
 test('somewhere new is a name, and a pin when the owner wants one', async ({ page }) => {
+  const addresses: string[] = []
+  page.on('request', (request) => void (request.url().includes('/api/') && addresses.push(decodeURIComponent(request.url()))))
   await page.goto('/walks/new')
   await expect(page.getByRole('heading', { name: 'Where did you walk?' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Name of the place' }).fill('sample li')
@@ -137,6 +160,9 @@ test('somewhere new is a name, and a pin when the owner wants one', async ({ pag
   const { place } = await readBack(page, loggedId(page))
   expect(place).toMatchObject({ name: 'Sample Weir', state: 'candidate' })
   await undo(page)
+  // Neither the name nor the point was in an address, on the way there or back.
+  expect(addresses.length).toBeGreaterThan(3)
+  expect([...addresses, decodeURIComponent(page.url())].join('\n')).not.toMatch(/weir|sample|30\.\d|39\.\d/i)
   // The place came with the walk, so it went with it.
   expect((await page.request.get(`/api/v1/walks/places/${place!.id}`)).status()).toBe(404)
 })

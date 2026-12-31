@@ -73,7 +73,7 @@ function HowWasIt({ where, onWhere }: { where: Where; onWhere: (where: Where | '
 
   const takeBack = async () => {
     try {
-      await remove.mutateAsync({ bringBack: known?.state !== 'retired' })
+      await remove.mutateAsync({ bringBack: true })
       toast({ text: copy.takenBack })
       void navigate(known ? `/walks/new?place=${known.id}${spot ? `&spot=${spot.id}` : ''}` : '/walks/new', { replace: true })
     } catch {

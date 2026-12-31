@@ -268,8 +268,11 @@ describe('the day limit', () => {
     await set('sources.rows_per_day', 5000)
     expect(await run('osm', 'zz')).toContain('Done.')
     expect(await rows('SELECT status, resume_at FROM source_pulls')).toEqual([{ status: 'done', resume_at: null }])
-    // Every fact of every place was written once: nothing the first run did was done again.
-    expect(await rows("SELECT place_id, fact FROM checks WHERE fact IN ('access', 'dogs', 'walk-m') GROUP BY place_id, fact HAVING count(*) > 1 AND place_id <> (SELECT id FROM places WHERE name = 'Example Mill Ruins')")).toEqual([])
+    // Every record was written once, and nothing the first run did was done again. The mill, which the
+    // first run wrote, has two records on the map, and so two rows for each fact.
+    const written = await rows<{ name: string; fact: string; n: number }>("SELECT p.name, c.fact, count(*) AS n FROM checks c JOIN places p ON p.id = c.place_id WHERE c.fact IN ('access', 'dogs', 'walk-m', 'isolated') GROUP BY p.id, c.fact")
+    expect(written).toHaveLength(3 * 4)
+    for (const { name, fact, n } of written) expect([name, fact, n]).toEqual([name, fact, name === 'Example Mill Ruins' ? 2 : 1])
     expect(await rows('SELECT 1 FROM places')).toHaveLength(3)
   })
 })

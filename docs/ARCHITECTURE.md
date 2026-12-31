@@ -1,6 +1,6 @@
 # Shadowpaths architecture
 
-Nothing is built yet. This is the shape O1's ADRs decided, and each paragraph names the record in `docs/adr/` that it follows.
+The first pass is built: O2 to O8 are there as code, each tested with a fake behind every outside service. None of it is live, and the owner has not used it yet, so the statuses in the Roadmap stand as they were ("Where things stand" in `AGENTS.md`). This page is the shape O1's ADRs decided, and each paragraph names the record in `docs/adr/` that it follows. What was settled or put right while building is in ADRs 0007, 0008 and 0009.
 
 **The app** is one website that installs to a phone's home screen and also opens on a desktop. Its screens are a React app rendered in the browser, and one Cloudflare Worker serves them and the API from one address. Cloudflare Access sits in front so that only the owner gets in, and the Worker checks the Access token itself on every request, so a route that is set up wrong is still closed. The last picks and the chosen one's parking spot are kept on the owner's device, so they still read with no signal at a trailhead. It is the toolchain the owner's other hosted app already runs on, and it fits Cloudflare's free plan (ADR 0001).
 

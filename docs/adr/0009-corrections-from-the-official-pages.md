@@ -1,15 +1,15 @@
 # 0009. Corrections from the official pages: what ADRs 0004, 0005 and 0006 got wrong about the services they use
 
-- Status: Accepted (2026-12-31)
+- Status: Proposed
 - Date: 2026-12-31
 - Deciders: the owner, the lead
-- Narrows: [0004](0004-sources.md), [0005](0005-drive-time-map-and-address-lookup.md) and [0006](0006-the-dig.md), only in the lines named below
+- Narrows: [0004](0004-sources.md), [0005](0005-drive-time-map-and-address-lookup.md) and [0006](0006-the-dig.md), only in the lines named below. "Additions from the build" also adds to [0003](0003-place-model.md)
 
 ## Context
 
 Those three records were written from search summaries and from the pages that could be read on 2026-12-30. Before anything was built on them, every service's own pages were read again, and each service that answers without a key was asked one small question about open ocean. Most facts held. The ones below did not, or were missing.
 
-This record replaces only the lines it names. Every decision in the three records stands.
+This record replaces only the lines it names. Every decision in the three records stands. The additions near the end are not corrections: they are what the build needed that ADRs 0003 and 0006 did not say.
 
 ## Decision
 
@@ -52,6 +52,30 @@ This record replaces only the lines it names. Every decision in the three record
     - The Park Service's own page on its material being in the public domain did not show that wording when read (ADR 0004, row `nrhp`).
     - Whether the 50 outside calls start again at each step of a dig (ADR 0006, decision 9). The dig stays under 50 in all.
     - The address lookup's real rate limit (ADR 0005, decision 6).
+
+## Additions from the build
+
+Each names the file that holds it.
+
+### To ADR 0006, the dig
+
+20. **A cache has a price too** (decision 2). A model's row in `ai.prices` may hold `cache_read_per_mtok_usd` and `cache_write_per_mtok_usd`. For the model a dig uses they are $0.20 and $8, the dearer of the provider's two write prices ([price list](https://platform.claude.com/docs/en/about-claude/pricing)). A dig asks for no cache, so these only make sure that nothing billed goes uncounted. With no price of its own, a read counts as input and a write as twice input. In `src/shared/settings/ai.ts` and `src/worker/features/digs/model/ledger.ts`.
+21. **A dig is refused for four more reasons** (decision 5, and `fail_reason` in decision 10). The full list is in `src/shared/contracts/digs.ts`.
+    - `no-price`: the model has no row in `ai.prices`. In `src/worker/features/digs/model/ledger.ts`.
+    - `no-batch`: `ai.dig_mode` is `batch`, and only the direct way is built. In the same file.
+    - `no-key`: the model's key is not placed. In `src/worker/features/digs/model/index.ts`.
+    - `no-states`: no state that is on touches the box. In `src/worker/features/digs/routes.ts`.
+22. **A dig that started and failed says why** (decision 10). Besides the ledger's own words, `fail_reason` may be `model-error`, `timeout`, `max-tokens`, `refusal`, `schema`, `paused`, `bad-answer` or `interrupted`. In `src/shared/contracts/digs.ts`.
+23. **A find is dropped for two more reasons** (decision 4). `not-checked`: the map or the drive time could not be read. The dig asks once more after a minute, and then lets the find go. `private`: the find is on private ground, so it is saved as a retired place and never shown. In `src/worker/features/digs/checks.ts` and `src/worker/features/digs/job.ts`.
+24. **The parking spots the finds claim take one more map query,** one for all of them together (decision 9). It is how a claimed spot on a motorway or a trunk road is left out. In `src/worker/features/digs/checks.ts`.
+25. **A request that was turned away costs nothing** (decision 5, rule 5). When the provider refuses a request before any model runs (a bad key, a limit reached, a request it can't take), its ledger row settles at zero. After a fault at the provider, a timeout or a lost connection the model may have run, so the row keeps counting what it held. In `src/worker/features/digs/model/client.ts` and `src/worker/features/digs/model/index.ts`.
+26. **A late answer is waited for, to know its cost** (decision 9). Past `ai.dig_timeout_min` a dig is failed. A request that is under way then is given 15 minutes more, only so that its cost can be settled, and until then the next dig is refused as `busy`. In `src/worker/features/digs/model/ledger.ts` and `src/worker/features/digs/job.ts`.
+
+### To ADR 0003, the place model
+
+27. **A card needs only its rating** (decision 7, "a card with all five answers"). [ADR 0008](0008-taste.md), decision 10, has the reason. The other answers may be `null`, which means not answered and changes nothing on the place. In `src/shared/contracts/walks.ts` and `src/worker/features/walks/card-effects.ts`.
+28. **Putting a card right takes back only what it did** (decision 13, the last line). When an answer is changed or its walk is removed, what that answer did to the place is undone, unless a later word has replaced it, and a `checks` row says so. A place that never again retired does not come back by itself: that is an action of the owner's own. In `src/worker/features/walks/card-effects.ts` and `src/worker/features/walks/walks.ts`.
+29. **"Not the same" is kept as a `checks` row** (decision 5). When the owner says that a place from the seed is not the one offered as its match, the row has the fact `location`, the source `owner` and the value `not:<the other place's id>`. It is no evidence of where the place is, so code that shows where a location came from has to leave these rows out, as `src/worker/features/places/view.ts` does. In `src/worker/features/seed/review.ts`.
 
 ## Consequences
 

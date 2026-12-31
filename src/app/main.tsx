@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router'
 import './app.css'
 import { ApiFailure } from './lib/api.ts'
 import { createAppRouter } from './router.tsx'
+import { registerServiceWorker } from './sw/register.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -18,6 +19,8 @@ const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 })
+
+registerServiceWorker()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root')

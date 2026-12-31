@@ -1,15 +1,426 @@
-/* The app's one stylesheet. Tailwind's classes, and the page's own ground. */
+/* The app's one stylesheet: the design tokens, the glass, and the ground under every screen.
+ *
+ * The look: a survey map at night, seen through frosted glass. Contour lines lie on the ground, one
+ * soft light falls on them, and every panel is a sheet of blue glass above. Screens are built from
+ * the parts in src/app/ui/, never from a colour or a size of their own.
+ *
+ * Dark is the look. A device set to light gets the same glass in daylight; `data-theme="dark"` on
+ * <html> keeps it dark whatever the device says.
+ */
 @import 'tailwindcss';
 
-html {
-  color-scheme: dark;
-  background: #050b18;
-  color: #e6eefc;
-  -webkit-text-size-adjust: 100%;
+@font-face {
+  font-family: 'Archivo Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2-variations');
 }
 
-body {
-  margin: 0;
-  min-height: 100dvh;
-  font-family: system-ui, sans-serif;
+@theme {
+  /* Colour. Only these exist: a stock palette colour in a screen is a mistake the build shows. */
+  --color-*: initial;
+  --color-ground: #050f2a; /* the page */
+  --color-ink: #f2f7ff; /* what is read first */
+  --color-soft: #bccbe8; /* what is read second */
+  --color-dim: #8fa4ca; /* labels; still readable on glass */
+  --color-line: rgb(150 190 255 / 0.16);
+  --color-beam: #4aa8ff; /* the one accent */
+  --color-beam-ink: #a8dbff; /* the accent as text */
+  --color-good: #7fe6cf;
+  --color-care: #ffcb8a; /* not known, look first. Text and icons only, never a button */
+  --color-stop: #ff9fae;
+  --color-mask: #000;
+  --color-white: #fff;
+
+  /* Type. Nothing is smaller than `text-note`. */
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --text-*: initial;
+  --text-note: 0.9375rem;
+  --text-note--line-height: 1.375rem;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.625rem;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.75rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.875rem;
+  --text-display: 2.25rem;
+  --text-display--line-height: 2.5rem;
+  --text-huge: 5.5rem;
+  --text-huge--line-height: 5rem;
+
+  /* Radius, one step for each depth: a badge in a chip in a control in a card. */
+  --radius-*: initial;
+  --radius-badge: 0.625rem;
+  --radius-chip: 1rem;
+  --radius-control: 1.25rem;
+  --radius-card: 1.75rem;
+  --radius-sheet: 2.25rem;
+  --radius-full: 999px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --breakpoint-desk: 60rem;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Glass: a fill that is lighter at its top edge, a hairline, and a shadow that lifts it. */
+  --glass-top: rgb(132 178 255 / 0.17);
+  --glass-foot: rgb(74 122 214 / 0.09);
+  --glass-edge: rgb(150 192 255 / 0.17);
+  --glass-shine: rgb(222 236 255 / 0.24);
+  --glass-shadow: rgb(0 3 14 / 0.62);
+  --lit-top: rgb(74 164 255 / 0.76);
+  --lit-foot: rgb(20 92 236 / 0.68);
+  --lit-edge: rgb(164 216 255 / 0.5);
+  --lit-shine: rgb(236 247 255 / 0.55);
+  --lit-glow: rgb(38 128 255 / 0.5);
+  --lit-ink: #ffffff;
+  --well-fill: rgb(3 12 36 / 0.46);
+  --well-edge: rgb(140 184 255 / 0.24);
+  --sheet-fill: rgb(18 46 112 / 0.68);
+  --bar-fill: rgb(10 28 72 / 0.62);
+  --sweep: rgb(190 216 255 / 0.13);
+
+  /* The ground. */
+  --ground-top: #0b2050;
+  --ground-foot: #050f2a;
+  --contour: rgb(96 152 240 / 0.15);
+  --contour-lit: rgb(112 188 255 / 0.62);
+  --beam-glow: rgb(44 118 240 / 0.34);
+
+  /* Room the tab bar takes at the bottom of a phone. The shell sets it to nothing on a desktop. */
+  --tabs-room: calc(5.75rem + env(safe-area-inset-bottom));
+  --rail-room: 0rem;
+}
+
+/* One job with nothing around it: no tabs, so no room for them. */
+:root:has([data-focus]) {
+  --tabs-room: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 60rem) {
+  :root {
+    --tabs-room: 0rem;
+    --rail-room: 18rem;
+  }
+  :root:has([data-focus]) {
+    --tabs-room: 0rem;
+    --rail-room: 0rem;
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --color-ground: #dfeafb;
+    --color-ink: #071637;
+    --color-soft: #2c446f;
+    --color-dim: #4a6390;
+    --color-line: rgb(24 74 160 / 0.16);
+    --color-beam: #1a6fe0;
+    --color-beam-ink: #0b52b4;
+    --color-good: #04604f;
+    --color-care: #7d4300;
+    --color-stop: #a8162f;
+
+    --glass-top: rgb(255 255 255 / 0.74);
+    --glass-foot: rgb(240 247 255 / 0.5);
+    --glass-edge: rgb(36 92 190 / 0.17);
+    --glass-shine: rgb(255 255 255 / 0.95);
+    --glass-shadow: rgb(20 60 130 / 0.26);
+    --lit-top: rgb(52 138 246 / 0.94);
+    --lit-foot: rgb(16 86 206 / 0.94);
+    --lit-edge: rgb(10 74 186 / 0.6);
+    --lit-shine: rgb(214 235 255 / 0.7);
+    --lit-glow: rgb(20 96 220 / 0.34);
+    --well-fill: rgb(28 84 176 / 0.09);
+    --well-edge: rgb(24 74 160 / 0.2);
+    --sheet-fill: rgb(238 245 255 / 0.88);
+    --bar-fill: rgb(240 246 255 / 0.72);
+    --sweep: rgb(255 255 255 / 0.8);
+
+    --ground-top: #eef5ff;
+    --ground-foot: #c9dcf6;
+    --contour: rgb(30 92 190 / 0.13);
+    --contour-lit: rgb(20 96 220 / 0.4);
+    --beam-glow: rgb(255 255 255 / 0.8);
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 1.5rem;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    overflow-x: hidden;
+    overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  [role='button'],
+  summary,
+  a {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: default;
+  }
+
+  ::selection {
+    background: rgb(74 168 255 / 0.4);
+  }
+
+  /* One ring for every control the keyboard reaches. */
+  :focus-visible {
+    outline: 3px solid var(--color-beam-ink);
+    outline-offset: 3px;
+  }
+}
+
+/* Headings and large numbers are set wide, like a dashboard's. */
+@utility wide {
+  font-stretch: 118%;
+  letter-spacing: -0.018em;
+}
+
+@utility numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility glass {
+  background-image: linear-gradient(180deg, var(--glass-top), var(--glass-foot));
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    inset 0 0 0 1px var(--glass-edge),
+    0 26px 44px -26px var(--glass-shadow);
+}
+
+/* Glass that sits on glass: no second blur, which costs a phone dearly and shows nothing. */
+@utility glass-inner {
+  background-image: linear-gradient(180deg, var(--glass-top), var(--glass-foot));
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    inset 0 0 0 1px var(--glass-edge);
+}
+
+/* The lit glass of the one main action, and of whatever is chosen. */
+@utility glass-lit {
+  color: var(--lit-ink);
+  background-image: linear-gradient(180deg, var(--lit-top), var(--lit-foot));
+  box-shadow:
+    inset 0 1px 0 var(--lit-shine),
+    inset 0 0 0 1px var(--lit-edge),
+    0 14px 34px -12px var(--lit-glow);
+}
+
+/* A hollow in the glass: fields, tracks, the trust strip. */
+@utility well {
+  background-color: var(--well-fill);
+  box-shadow:
+    inset 0 2px 6px -2px var(--glass-shadow),
+    inset 0 0 0 1px var(--well-edge);
+}
+
+@utility glass-sheet {
+  background-color: var(--sheet-fill);
+  -webkit-backdrop-filter: blur(34px) saturate(1.8);
+  backdrop-filter: blur(34px) saturate(1.8);
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    inset 0 0 0 1px var(--glass-edge),
+    0 -30px 80px -20px var(--glass-shadow);
+}
+
+/* The tab bar: thinner than a sheet, since the screen slides under it. */
+@utility glass-bar {
+  background-color: var(--bar-fill);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  backdrop-filter: blur(26px) saturate(1.8);
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    inset 0 0 0 1px var(--glass-edge),
+    0 18px 50px -14px var(--glass-shadow);
+}
+
+/* What every pressable thing does under a thumb. */
+@utility press {
+  transition:
+    transform 160ms var(--ease-out),
+    filter 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      filter: brightness(1.13);
+    }
+  }
+  &:active:not(:disabled, [aria-disabled='true']) {
+    transform: scale(0.975);
+    filter: brightness(1.22);
+  }
+}
+
+/* A screen settles into place as it opens. */
+@utility settle {
+  transition:
+    opacity 320ms var(--ease-out),
+    transform 420ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@utility hide-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* --- The ground ------------------------------------------------------------------------------ */
+
+@property --beam-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --beam-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 12%;
+}
+
+.ground {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 38rem at var(--beam-x) var(--beam-y), var(--beam-glow), transparent 70%),
+    linear-gradient(180deg, var(--ground-top), var(--ground-foot) 78%);
+  transition:
+    --beam-x 900ms var(--ease-out),
+    --beam-y 900ms var(--ease-out);
+}
+
+/* The contour lines are a mask, so one light can brighten them where it falls. */
+.ground::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(34rem 26rem at var(--beam-x) var(--beam-y), var(--contour-lit), transparent 74%),
+    var(--contour);
+  mask: url('./shell/contours.svg') center top / max(100vw, 72rem) auto repeat-y;
+}
+
+/* --- Sheets ---------------------------------------------------------------------------------- */
+
+.sheet {
+  transition:
+    transform 380ms var(--ease-out),
+    opacity 240ms var(--ease-out),
+    overlay 380ms allow-discrete,
+    display 380ms allow-discrete;
+  transform: translateY(24%);
+  opacity: 0;
+}
+
+.sheet[open] {
+  transform: none;
+  opacity: 1;
+  @starting-style {
+    transform: translateY(24%);
+    opacity: 0;
+  }
+}
+
+.sheet::backdrop {
+  background: rgb(1 5 16 / 0);
+  transition:
+    background-color 300ms,
+    overlay 380ms allow-discrete,
+    display 380ms allow-discrete;
+}
+
+.sheet[open]::backdrop {
+  background: rgb(1 6 22 / 0.5);
+  @starting-style {
+    background: rgb(1 5 16 / 0);
+  }
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* --- Small motion ---------------------------------------------------------------------------- */
+
+@keyframes sweep {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+.skeleton {
+  background-image: linear-gradient(100deg, transparent 30%, var(--sweep) 50%, transparent 70%);
+  background-size: 220% 100%;
+  background-color: var(--glass-top);
+  animation: sweep 1.7s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.turning {
+  animation: turn 900ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }

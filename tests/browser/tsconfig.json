@@ -1,0 +1,10 @@
+{
+  // The browser tests: they run in Node and reach into a page, so they need both kinds of types.
+  // Features keep theirs beside their screens, as `*.browser.ts`.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [".", "../../src/app/**/*.browser.ts"]
+}

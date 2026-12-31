@@ -3,7 +3,7 @@
 // Each feature's `index.ts` exports one `feature`. The router collects every feature's `routes`,
 // the Settings screen shows every feature's `settingsSections` and `links`, and no feature edits
 // a shared file to appear.
-import type { ComponentType } from 'react'
+import { type ComponentType, createContext } from 'react'
 import type { RouteObject } from 'react-router'
 import type { FeatureName } from '../shared/features.ts'
 
@@ -14,6 +14,7 @@ export interface SettingsSection {
   title: string
   /** Lower shows first. Home 10, States 20, Drive times 30, Dig budget 40; leave gaps. */
   order: number
+  /** What is under the title. The Settings screen puts it in a `Card`, so it brings no panel of its own. */
   Component: ComponentType
 }
 
@@ -50,6 +51,9 @@ export interface Feature {
 export interface RouteHandle {
   focus?: boolean
 }
+
+/** Every feature the shell was built with, for the Settings screen. */
+export const FeaturesContext = createContext<readonly Feature[]>([])
 
 export function defineFeature(feature: Feature): Feature {
   return feature

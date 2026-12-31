@@ -6,5 +6,7 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["."]
+  "include": ["."],
+  // The browser tests beside the screens run in Node: tests/browser/tsconfig.json checks them.
+  "exclude": ["**/*.browser.ts"]
 }

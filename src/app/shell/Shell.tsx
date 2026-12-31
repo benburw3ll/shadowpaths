@@ -1,22 +1,75 @@
-// The frame every screen sits in: the screen, and the five tabs.
-import { NavLink, Outlet } from 'react-router'
-import type { Feature } from '../feature.ts'
-import { TABS } from '../nav.ts'
-import { shellCopy } from './copy.ts'
+// The frame every screen sits in: the ground, the screen, the five tabs, and the two things that
+// can happen to any screen: the signal goes, or the sign-in ends.
+import { WifiOff } from 'lucide-react'
+import { type CSSProperties, useEffect, useState, useSyncExternalStore } from 'react'
+import { Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router'
+import { type Feature, FeaturesContext, type RouteHandle } from '../feature.ts'
+import { onSignedOut } from '../lib/api.ts'
+import { type Tab, tabFor } from '../nav.ts'
+import { Button } from '../ui/Button.tsx'
+import { uiCopy } from '../ui/copy.ts'
+import { Sheet } from '../ui/Sheet.tsx'
+import { ToastProvider } from '../ui/Toast.tsx'
+import { TabBar } from './TabBar.tsx'
 
-export function Shell(_props: { features: Feature[] }) {
+/** Where the light falls on the ground, tab by tab. It moves across as the owner does. */
+const light: Record<Tab['id'], [string, string]> = {
+  ask: ['50%', '10%'],
+  log: ['14%', '26%'],
+  places: ['86%', '20%'],
+  taste: ['24%', '62%'],
+  settings: ['88%', '72%'],
+}
+
+function watchSignal(changed: () => void): () => void {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
+
+export function Shell({ features }: { features: Feature[] }) {
+  const { pathname } = useLocation()
+  const matches = useMatches()
+  const online = useSyncExternalStore(watchSignal, () => navigator.onLine)
+  const [signedOut, setSignedOut] = useState(false)
+
+  useEffect(() => onSignedOut(() => setSignedOut(true)), [])
+
+  // One job with nothing around it, such as the card after a walk, hides the tabs.
+  const focus = matches.some((match) => (match.handle as RouteHandle | undefined)?.focus === true)
+  const [x, y] = light[tabFor(pathname)?.id ?? 'ask']
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <main className="flex-1 pb-24">
-        <Outlet />
-      </main>
-      <nav aria-label={shellCopy.appName} className="fixed inset-x-0 bottom-0 flex justify-around border-t border-white/10 bg-slate-950/80 backdrop-blur">
-        {TABS.map((tab) => (
-          <NavLink key={tab.id} to={tab.path} end={tab.path === '/'} className={({ isActive }) => `min-h-14 flex-1 px-2 py-4 text-center text-sm ${isActive ? 'font-semibold text-sky-300' : 'opacity-70'}`}>
-            {tab.label}
-          </NavLink>
-        ))}
-      </nav>
-    </div>
+    <FeaturesContext value={features}>
+      <ToastProvider>
+        <div aria-hidden className="ground" style={{ '--beam-x': x, '--beam-y': y } as CSSProperties} />
+        {!online && (
+          <div role="status" className="glass-sheet fixed top-[calc(0.5rem+env(safe-area-inset-top))] left-1/2 z-30 flex min-h-11 -translate-x-1/2 items-center gap-2.5 rounded-full px-5 text-body font-semibold">
+            <WifiOff aria-hidden size={20} className="text-care" />
+            {uiCopy.noSignalShort}
+          </div>
+        )}
+        <main key={pathname} data-focus={focus || undefined} className="min-h-dvh pb-[calc(var(--tabs-room)+1.5rem)] desk:pb-16 desk:pl-[var(--rail-room)]">
+          <Outlet />
+        </main>
+        {!focus && <TabBar />}
+        <Sheet
+          open={signedOut}
+          onClose={() => setSignedOut(false)}
+          title={uiCopy.signedOutTitle}
+          actions={
+            <Button kind="primary" size="large" wide onClick={() => window.location.reload()}>
+              {uiCopy.signInAgain}
+            </Button>
+          }
+        >
+          <p className="m-0 text-lead text-soft">{uiCopy.signedOutBody}</p>
+        </Sheet>
+        <ScrollRestoration />
+      </ToastProvider>
+    </FeaturesContext>
   )
 }

@@ -1,7 +1,6 @@
 // Every word the shell itself shows.
 export const shellCopy = {
   appName: 'Shadowpaths',
-  notBuilt: 'Not built yet.',
   noSuchPageTitle: 'Nothing here',
   noSuchPageBody: 'That page is not part of the app.',
   backToAsk: 'Back to Ask',

@@ -46,8 +46,10 @@ export const copy = {
   whichSpot: 'Where did you park?',
   spotAway: (kind: string, far: string) => `${kind}, ${far} away`,
   parking: 'How was the parking?',
+  parkingHint: 'A bad spot is not used again.',
   parkingAnswers: { 'as-described': 'As described', bad: 'Bad' } satisfies Record<CardParking, string>,
   people: 'Who else was there?',
+  peopleHint: 'This is how a place comes to count as isolated.',
   peopleAnswers: { empty: 'Nobody', 'a-few': 'A few', crowded: 'Crowded' } satisfies Record<CardPeople, string>,
   access: 'Any trouble getting in?',
   accessHint: 'Posted, fenced off, or told to leave',
@@ -58,4 +60,19 @@ export const copy = {
   notePlaceholder: 'Anything worth remembering',
   noteHint: 'Only you ever read it.',
   done: 'Done',
+
+  // What an answer did to the place
+  retired: 'This place will not show again.',
+  bringBack: 'Bring it back',
+  isBack: 'It is back in your places.',
+  changed: {
+    'spot-flagged': 'Marked bad. The other parking here still counts.',
+    'no-spot-left': 'Marked bad. No pick here until there is other parking.',
+    'spot-cleared': 'This spot counts again.',
+    'way-in-confirmed': 'You walked in from here, so this spot counts now.',
+    'access-unknown': 'No pick here until its access is checked again.',
+    'access-back': 'Its access is back to what it was.',
+    isolated: 'It counts as isolated now.',
+    'not-isolated': 'It no longer counts as isolated.',
+  },
 } as const

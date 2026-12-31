@@ -140,3 +140,33 @@ test('somewhere new is a name, and a pin when the owner wants one', async ({ pag
   // The place came with the walk, so it went with it.
   expect((await page.request.get(`/api/v1/walks/places/${place!.id}`)).status()).toBe(404)
 })
+
+test('a card says what it did to the place, and never again can be taken back', async ({ page }) => {
+  await page.goto(`/walks/new?place=${MILL}`)
+  await page.getByRole('button', { name: 'Never again' }).click()
+  await expect(page.getByText('This place will not show again.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Bad' }).click()
+  await expect(page.getByText('Marked bad. No pick here until there is other parking.')).toBeVisible()
+  await page.getByRole('radiogroup', { name: 'Any trouble getting in?' }).getByRole('radio', { name: 'Yes' }).click()
+  await expect(page.getByText('No pick here until its access is checked again.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Crowded' }).click()
+  await expect(page.getByText('It no longer counts as isolated.')).toBeVisible()
+  await shot(page, 'features/walks', 'walk-card-never-again', { fullPage: true })
+
+  await page.getByRole('button', { name: 'Bring it back' }).click()
+  await expect(page.getByText('It is back in your places.')).toBeVisible()
+  await expect(page.getByText('This place will not show again.')).toBeHidden()
+  // Taking the walk away puts the parking, the access and the people back.
+  const id = loggedId(page)
+  expect((await page.request.delete(`/api/v1/walks/${id}`)).ok()).toBe(true)
+  const place = await (await page.request.get(`/api/v1/walks/places/${MILL}`)).json()
+  expect(place).toMatchObject({ state: 'checked', walks: 0, spots: [{ kind: 'pull-off' }] })
+})
+
+test('Undo of a never again brings the place back with it', async ({ page }) => {
+  await page.goto(`/walks/new?place=${MILL}`)
+  await page.getByRole('button', { name: 'Never again' }).click()
+  await expect(page.getByText('This place will not show again.')).toBeVisible()
+  await undo(page)
+  expect(await (await page.request.get(`/api/v1/walks/places/${MILL}`)).json()).toMatchObject({ state: 'checked', walks: 0 })
+})

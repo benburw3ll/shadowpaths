@@ -1,8 +1,9 @@
 // Reading, saving and removing one walk with its card (docs/adr/0003, decision 7).
-import type { CardAnswers, WalkInput, WalkView } from '../../../shared/contracts/walks.ts'
-import { type PlaceDraft, type SpotRow, createPlace, loadPlace, writesOf } from '../../core/places.ts'
+import type { CardAnswers, WalkInput, WalkSaved, WalkView } from '../../../shared/contracts/walks.ts'
+import { type PlaceDraft, type SpotRow, bringBack, changePlace, createPlace, loadPlace, writesOf } from '../../core/places.ts'
 import { type Db, type RowOf, type Write, applyWrites, changedColumns, deleteRows, insertRow, updateRow } from '../../core/writes.ts'
 import { badRequest, conflict, notFound, refused } from '../../lib/errors.ts'
+import { type History, type Visit, applyCard, changesOf } from './card-effects.ts'
 import { FIRST_TAG_SQL, spotView } from './places.ts'
 
 type WalkRow = RowOf<'walks'>
@@ -54,16 +55,46 @@ async function placeFor(db: Db, input: WalkInput, at: string): Promise<PlaceDraf
     // A place that is there already was made by an earlier send of the same walk.
     return (await loadPlace(db, id)) ?? createPlace({ id, name, source: 'owner', at_point: point, at })
   }
-  const known = await loadPlace(db, input.place_id!)
+  let known = await loadPlace(db, input.place_id!)
+  // It turned out to be another place since the phone read it.
+  if (known?.place.merged_into_id) known = await loadPlace(db, known.place.merged_into_id)
   if (known === null) throw notFound('That place is not in the list any more.')
   return known
 }
 
+/** What a walk and its card say, for the rules. A walk with no card says nothing. */
+const visitOf = (walk: Pick<WalkRow, 'id' | 'walked_on' | 'parking_spot_id' | 'created_at'>, card: Omit<CardAnswers, 'note'>, at: string): Visit => ({
+  walk_id: walk.id,
+  walked_on: walk.walked_on,
+  logged_at: walk.created_at,
+  at,
+  parking_spot_id: walk.parking_spot_id,
+  rating: card.rating,
+  parking: card.parking,
+  people: card.people,
+  access_problem: card.access_problem,
+})
+
+/** What was found about a place, without the walk named. No note is read. */
+async function historyOf(db: Db, placeId: string, walkId: string): Promise<History> {
+  const [cards, checks] = await Promise.all([
+    db
+      .prepare(
+        `SELECT w.id, w.walked_on, w.parking_spot_id, w.created_at, c.rating, c.parking, c.people, c.access_problem, c.created_at AS at
+           FROM walks w JOIN cards c ON c.walk_id = w.id WHERE w.place_id = ? AND w.id <> ?`,
+      )
+      .bind(placeId, walkId)
+      .all<WalkRow & Pick<CardRow, 'rating' | 'parking' | 'people' | 'access_problem'> & { at: string }>(),
+    db.prepare(`SELECT fact, value, source, parking_spot_id, checked_at FROM checks WHERE place_id = ? AND fact IN ('parking', 'reach', 'access')`).bind(placeId).all<History['checks'][number]>(),
+  ])
+  return { others: cards.results.map((row) => visitOf(row, { ...row, access_problem: answer(row.access_problem), would_come_back: null }, row.at)), checks: checks.results }
+}
+
 /**
  * Stores a walk and its card as they were sent, or brings a stored one up to date, in one
- * transaction with the place when it is new.
+ * transaction with what the card does to the place (docs/adr/0003, decision 13).
  */
-export async function saveWalk(db: Db, id: string, input: WalkInput, now: Date): Promise<WalkView> {
+export async function saveWalk(db: Db, id: string, input: WalkInput, now: Date): Promise<WalkSaved> {
   const at = now.toISOString()
   const before = await stored(db, id)
   const origin = before?.walk.origin ?? 'log'
@@ -72,43 +103,68 @@ export async function saveWalk(db: Db, id: string, input: WalkInput, now: Date):
   if (input.walked_on !== null && input.walked_on > new Date(now.getTime() + DAY_MS).toISOString().slice(0, 10)) throw badRequest('That day has not come yet.')
 
   const place = await placeFor(db, input, at)
-  if (before && before.walk.place_id !== place.place.id) throw conflict('That walk was at another place. Delete it, and log it again.')
+  const placeId = place.place.id
+  if (before && before.walk.place_id !== placeId) throw conflict('That walk was at another place. Delete it, and log it again.')
   if (input.parking_spot_id !== null && !place.spots.some((spot) => spot.id === input.parking_spot_id)) throw badRequest('That parking spot does not belong to this place.')
 
-  await applyWrites(db, [...writesOf(place), ...walkWrites(id, place.place.id, input, before, at)])
-  return (await readWalk(db, id))!
+  const walk: WalkRow = { ...(before?.walk ?? { id, place_id: placeId, origin: 'log', memo: null, created_at: at }), walked_on: input.walked_on, parking_spot_id: input.parking_spot_id }
+  const writes = walkWrites(walk, input.card, before, at)
+  // The same walk sent again: it is all there already, and so is what it did to the place.
+  if (writes.length === 0) return { walk: (await readWalk(db, id))!, changes: [] }
+  const draft = applyCard(place, {
+    before: before?.card ? visitOf(before.walk, cardOf(before.card), before.card.created_at) : null,
+    after: visitOf(walk, input.card, before?.card?.created_at ?? at),
+    record: await historyOf(db, placeId, id),
+    now: at,
+  })
+  await applyWrites(db, [...writesOf(draft), ...writes])
+  return { walk: (await readWalk(db, id))!, changes: changesOf(draft) }
 }
 
 /** The rows of the walk and its card that differ from what is stored. */
-function walkWrites(id: string, placeId: string, input: WalkInput, before: { walk: WalkRow; card: CardRow | null } | null, at: string): Write[] {
-  const visit = { walked_on: input.walked_on, parking_spot_id: input.parking_spot_id }
-  const card = cardColumns(input.card)
+function walkWrites(walk: WalkRow, answers: CardAnswers, before: { walk: WalkRow; card: CardRow | null } | null, at: string): Write[] {
+  const card = cardColumns(answers)
   const writes: Write[] = []
-  if (!before) writes.push(insertRow('walks', { id, place_id: placeId, ...visit, origin: 'log', memo: null, created_at: at }))
+  if (!before) writes.push(insertRow('walks', walk))
   else {
-    const changes = changedColumns(before.walk, { ...before.walk, ...visit })
-    if (Object.keys(changes).length > 0) writes.push(updateRow('walks', { id }, changes))
+    const changes = changedColumns(before.walk, walk)
+    if (Object.keys(changes).length > 0) writes.push(updateRow('walks', { id: walk.id }, changes))
   }
-  if (!before?.card) writes.push(insertRow('cards', { walk_id: id, ...card, created_at: at, updated_at: at }))
+  if (!before?.card) writes.push(insertRow('cards', { walk_id: walk.id, ...card, created_at: at, updated_at: at }))
   else {
     const changes = changedColumns(before.card, { ...before.card, ...card })
-    if (Object.keys(changes).length > 0) writes.push(updateRow('cards', { walk_id: id }, { ...changes, updated_at: at }))
+    if (Object.keys(changes).length > 0) writes.push(updateRow('cards', { walk_id: walk.id }, { ...changes, updated_at: at }))
   }
   return writes
 }
 
 /**
- * Removes a walk that was logged in the app, with its card. A place that came with this walk and
- * holds nothing else goes too, so Undo leaves nothing behind. One that is gone already is done.
+ * Removes a walk that was logged in the app, with its card and what the card did to the place. A
+ * place that came with this walk and holds nothing else goes too, so Undo leaves nothing behind.
+ * One that is gone already is done. A place retired by the card stays retired: bringing it back is
+ * an action of its own.
  */
-export async function removeWalk(db: Db, id: string): Promise<void> {
+export async function removeWalk(db: Db, id: string, now: Date): Promise<void> {
   const found = await stored(db, id)
   if (found === null) return
   if (found.walk.origin !== 'log') throw refused('That walk came with your history, so it stays.')
-  await applyWrites(db, [deleteRows('cards', { walk_id: id }), deleteRows('walks', { id }), ...(await placeThatCameWith(db, found.walk))])
+  const gone = [deleteRows('cards', { walk_id: id }), deleteRows('walks', { id })]
+  const cameWith = await placeThatCameWith(db, found.walk)
+  if (cameWith !== null) {
+    await applyWrites(db, [...gone, deleteRows('checks', { place_id: cameWith }), deleteRows('places', { id: cameWith })])
+    return
+  }
+  const place = found.card && found.walk.place_id ? await loadPlace(db, found.walk.place_id) : null
+  if (!place || !found.card) {
+    await applyWrites(db, gone)
+    return
+  }
+  const before = visitOf(found.walk, cardOf(found.card), found.card.created_at)
+  const draft = applyCard(place, { before, after: null, record: await historyOf(db, place.place.id, id), now: now.toISOString() })
+  await applyWrites(db, [...gone, ...writesOf(draft)])
 }
 
-async function placeThatCameWith(db: Db, walk: WalkRow): Promise<Write[]> {
+async function placeThatCameWith(db: Db, walk: WalkRow): Promise<string | null> {
   const place = await db
     .prepare(
       `SELECT p.id FROM places p
@@ -123,5 +179,15 @@ async function placeThatCameWith(db: Db, walk: WalkRow): Promise<Write[]> {
     )
     .bind(walk.place_id, walk.created_at, walk.id)
     .first<{ id: string }>()
-  return place ? [deleteRows('checks', { place_id: place.id }), deleteRows('places', { id: place.id })] : []
+  return place?.id ?? null
+}
+
+/** Brings back the place a card retired as never again. Nothing else takes a place out of `retired`. */
+export async function bringPlaceBack(db: Db, id: string, now: Date): Promise<WalkSaved> {
+  const walk = await readWalk(db, id)
+  if (walk === null) throw notFound('That walk is not in the log any more.')
+  if (walk.place?.state !== 'retired' || walk.place.retired_reason !== 'never-again') throw conflict('That place is not one you said never again to.')
+  const at = now.toISOString()
+  const draft = await changePlace(db, walk.place.id, at, (place) => bringBack(place, at))
+  return { walk: (await readWalk(db, id))!, changes: draft ? changesOf(draft) : [] }
 }

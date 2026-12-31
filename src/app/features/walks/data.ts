@@ -95,13 +95,34 @@ export function useSaveWalk(id: string) {
   })
 }
 
-/** Takes a logged walk back, for Undo and for Delete. */
-export function useRemoveWalk() {
+/** Brings back the place that a never again took out. */
+export function useBringPlaceBack(id: string) {
   const client = useQueryClient()
   const forgetRest = useForgetRest()
   return useMutation({
-    mutationFn: (id: string) => api(WalkDeleted, `/walks/${id}`, { method: 'DELETE' }),
-    onSuccess: ({ id }) => {
+    mutationFn: () => api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' }),
+    onSuccess: ({ walk }) => {
+      client.setQueryData(walkKey(id), walk)
+      void forgetRest()
+    },
+    ...always,
+  })
+}
+
+/**
+ * Undo, for the walk that was just logged. It takes the walk and what its card did back. The place
+ * comes back too when this walk is what took it out: `placeWasOut` says it was out before.
+ */
+export function useUndoWalk(id: string) {
+  const client = useQueryClient()
+  const forgetRest = useForgetRest()
+  return useMutation({
+    mutationFn: async ({ placeWasOut }: { placeWasOut: boolean }) => {
+      const place = client.getQueryData<WalkView>(walkKey(id))?.place
+      if (!placeWasOut && place?.retired_reason === 'never-again') await api(WalkSaved, `/walks/${id}/bring-place-back`, { method: 'POST' })
+      return api(WalkDeleted, `/walks/${id}`, { method: 'DELETE' })
+    },
+    onSuccess: () => {
       client.removeQueries({ queryKey: walkKey(id) })
       void forgetRest()
     },

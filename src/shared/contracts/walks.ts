@@ -95,8 +95,27 @@ export const WalkView = z.object({
 })
 export type WalkView = z.infer<typeof WalkView>
 
-/** What a save answers. */
-export const WalkSaved = z.object({ walk: WalkView })
+/** What a card did to its place, in the words of docs/adr/0003, decision 13. */
+export const PLACE_CHANGES = [
+  'place-retired',
+  'place-back',
+  'spot-flagged',
+  /** No spot is left that a person can walk from. */
+  'no-spot-left',
+  'spot-cleared',
+  'way-in-confirmed',
+  'access-unknown',
+  'access-back',
+  /** It passed the check before, and lacks something now. */
+  'needs-check',
+  'isolated',
+  'not-isolated',
+] as const
+export const PlaceChange = z.enum(PLACE_CHANGES)
+export type PlaceChange = z.infer<typeof PlaceChange>
+
+/** What a save answers: the walk, and what it changed about the place. */
+export const WalkSaved = z.object({ walk: WalkView, changes: z.array(PlaceChange) })
 export type WalkSaved = z.infer<typeof WalkSaved>
 
 /** What `DELETE /api/v1/walks/:id` answers. Deleting a walk that is gone already is done too. */

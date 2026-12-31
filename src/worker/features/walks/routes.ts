@@ -9,7 +9,7 @@ import type { AppEnv } from '../../env.ts'
 import { readBody } from '../../lib/body.ts'
 import { notFound } from '../../lib/errors.ts'
 import { findWalkPlaces, walkPlace } from './places.ts'
-import { readWalk, removeWalk, saveWalk } from './walks.ts'
+import { bringPlaceBack, readWalk, removeWalk, saveWalk } from './walks.ts'
 
 export const routes = new Hono<AppEnv>()
 
@@ -43,12 +43,15 @@ routes.get('/:id', async (c) => {
 routes.put('/:id', async (c) => {
   const id = idIn(c.req.param('id'))
   const input = await readBody(c, WalkInput)
-  return c.json({ walk: await saveWalk(c.env.DB, id, input, new Date()) } satisfies WalkSaved)
+  return c.json((await saveWalk(c.env.DB, id, input, new Date())) satisfies WalkSaved)
 })
 
-/** Takes a logged walk back. */
+/** Takes a logged walk back, with what its card did to the place. */
 routes.delete('/:id', async (c) => {
   const id = idIn(c.req.param('id'))
-  await removeWalk(c.env.DB, id)
+  await removeWalk(c.env.DB, id, new Date())
   return c.json({ id } satisfies WalkDeleted)
 })
+
+/** Brings back the place this walk's card retired. */
+routes.post('/:id/bring-place-back', async (c) => c.json((await bringPlaceBack(c.env.DB, idIn(c.req.param('id')), new Date())) satisfies WalkSaved))

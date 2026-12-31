@@ -8,4 +8,5 @@ it('holds no switch to the fakes', () => {
   const code = readFileSync(join(resolve(import.meta.dirname, '..', '..'), 'dist', 'shadowpaths', 'index.js'), 'utf8')
   expect(code).toContain('geocoding.geo.census.gov')
   expect(code).not.toContain('env.REAL_SERVICES')
+  expect(code).not.toContain('req_fake')
 })

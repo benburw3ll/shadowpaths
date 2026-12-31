@@ -5,6 +5,7 @@ import type { DigBudget, DigRefusal } from '../../../../shared/contracts/digs.ts
 import type { Env } from '../../../env.ts'
 import { logLine } from '../../../lib/log.ts'
 import { loadSettings } from '../../../lib/settings.ts'
+import { callsForReal } from '../../../seams/real.ts'
 import { setDigAnswer } from '../set-dig.ts'
 import { hasKey, providerClient } from './client.ts'
 import { fakeModelClient } from './fake.ts'
@@ -27,7 +28,7 @@ function clientFor(env: Env): ModelClient | null {
 /** Whether a dig brings back the set dig of fixtures/digs, and so what the map says is set too. */
 export function answersAreSet(env: Env): boolean {
   if (!import.meta.env.DEV) return false
-  return !hasKey(env) || !(env.REAL_SERVICES ?? '').split(',').some((name) => name.trim() === 'model')
+  return !hasKey(env) || !callsForReal(env, 'model')
 }
 
 export type CallResult =

@@ -250,7 +250,8 @@ describe('what the owner typed stays private', () => {
 
     expect(answers.map((response) => response.status)).toEqual([200, 400, 404, 500])
     expect(lines, 'the unforeseen fault is logged, by its kind alone').toHaveLength(1)
-    const said = [...lines, ...(await Promise.all(answers.slice(1).map((response) => response.text())))].join('\n')
+    // The time of a log line may read like a coordinate, so it is taken out first.
+    const said = [...lines, ...(await Promise.all(answers.slice(1).map((response) => response.text())))].join('\n').replace(/\d+:\d+:\d+\.\d+Z/g, '')
     expect(said).not.toMatch(/weir|owls|30\.61|39\.52/i)
   })
 })

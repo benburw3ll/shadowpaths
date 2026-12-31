@@ -88,7 +88,8 @@ describe('a start point stays private', () => {
     for (const spy of spies) spy.mockRestore()
 
     for (const answer of answers) expect(answer.status).toBeGreaterThanOrEqual(400)
-    const said = [...lines, ...(await Promise.all(answers.map((answer) => answer.text())))].join('\n')
+    // The time of a log line may read like a coordinate, so it is taken out first.
+    const said = [...lines, ...(await Promise.all(answers.map((answer) => answer.text())))].join('\n').replace(/\d+:\d+:\d+\.\d+Z/g, '')
     expect(lines, 'the unforeseen fault is logged, by its kind alone').toHaveLength(1)
     expect(said).toContain('The address lookup is not answering')
     expect(said).not.toMatch(/example street|sampletown|30\.5|39\.5/i)

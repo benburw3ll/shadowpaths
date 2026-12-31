@@ -6,7 +6,7 @@ import { env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { type CardAnswers, type PlaceChange, WalkSaved } from '../../../shared/contracts/walks.ts'
 import { newId } from '../../../shared/ids.ts'
 import { PICKABLE_SQL } from '../../core/pickable.ts'
-import { type CheckRow, type PlaceRow, type SpotRow, changePlace, setFact } from '../../core/places.ts'
+import { type CheckRow, type PlaceRow, type SpotRow, changePlace, recheckState, setFact } from '../../core/places.ts'
 
 /** Passed the check, with one pull-off a person can walk from and a lot nobody has walked from. */
 const MILL = placeId('Example Mill Ruins')
@@ -179,6 +179,42 @@ describe('putting an answer right', () => {
     // With the other card gone too, the spot counts again.
     await remove(other)
     expect((await look(MILL, spot)).spot.state).toBe('ok')
+  })
+})
+
+describe('the way in, once it is in doubt', () => {
+  const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+  /** Some 550 m off, so the way on foot has to be found again. */
+  const moveThePin = (source: string, at: string) =>
+    changePlace(env.DB, MILL, at, (draft) => recheckState(setFact(draft, { fact: 'location', value: { lat: draft.place.lat! + 0.005, lon: draft.place.lon! }, source, checked_at: at }), at))
+
+  it.each(['owner', 'osm'])('goes back into doubt with the card that settled it (the pin moved by: %s)', async (source) => {
+    const [older, id, spot] = [newId(), newId(), await spotOf(MILL)]
+    // A card from before the move found the parking as described, for the old pin.
+    await log(older, MILL, spot, { parking: 'as-described' })
+    await env.DB.prepare('UPDATE cards SET created_at = ? WHERE walk_id = ?').bind(later(-2), older).run()
+    await moveThePin(source, later(-1))
+    expect(await look(MILL, spot)).toMatchObject({ place: { state: 'candidate', pickable: 0 }, spot: { reach: 'unknown' } })
+    await log(id, MILL, spot, { parking: 'as-described' })
+    expect(await look(MILL, spot)).toMatchObject({ place: { state: 'checked', pickable: 1 }, spot: { reach: 'confirmed' } })
+    await remove(id)
+    expect(await look(MILL, spot)).toMatchObject({ place: { state: 'candidate', pickable: 0 }, spot: { reach: 'unknown' } })
+  })
+
+  it('is not settled by a visit from before, and stays settled while a later card or the owner says so', async () => {
+    const [old, fresh, spot] = [newId(), newId(), await spotOf(MILL)]
+    await log(old, MILL, spot, {})
+    await moveThePin('owner', later(1))
+    await log(old, MILL, spot, { parking: 'as-described' })
+    expect(await look(MILL, spot)).toMatchObject({ place: { state: 'candidate', pickable: 0 }, spot: { reach: 'unknown' } })
+    await remove(old)
+
+    await env.DB.prepare(`UPDATE checks SET checked_at = ? WHERE evidence_note = 'the place moved'`).bind(later(-1)).run()
+    await log(fresh, MILL, spot, { parking: 'as-described' })
+    const said = later(1)
+    await changePlace(env.DB, MILL, said, (draft) => setFact(draft, { fact: 'reach', spot_id: spot, value: 'confirmed', source: 'owner', checked_at: said }))
+    await remove(fresh)
+    expect(await look(MILL, spot)).toMatchObject({ place: { state: 'checked', pickable: 1 }, spot: { reach: 'confirmed' } })
   })
 })
 

@@ -85,7 +85,7 @@ async function historyOf(db: Db, placeId: string, walkId: string): Promise<Histo
       )
       .bind(placeId, walkId)
       .all<WalkRow & Pick<CardRow, 'rating' | 'parking' | 'people' | 'access_problem'> & { at: string }>(),
-    db.prepare(`SELECT fact, value, source, parking_spot_id, checked_at FROM checks WHERE place_id = ? AND fact IN ('parking', 'reach', 'access')`).bind(placeId).all<History['checks'][number]>(),
+    db.prepare(`SELECT fact, value, source, parking_spot_id, checked_at, evidence_note FROM checks WHERE place_id = ? AND fact IN ('parking', 'reach', 'access') ORDER BY rowid`).bind(placeId).all<History['checks'][number]>(),
   ])
   return { others: cards.results.map((row) => visitOf(row, { ...row, access_problem: answer(row.access_problem), would_come_back: null }, row.at)), checks: checks.results }
 }

@@ -30,8 +30,8 @@ export interface Visit {
 export interface History {
   /** The place's other walks, with what their cards say now. */
   others: readonly Visit[]
-  /** Its `checks` rows about parking, reach and access. */
-  checks: readonly Pick<CheckRow, 'fact' | 'value' | 'source' | 'parking_spot_id' | 'checked_at'>[]
+  /** Its `checks` rows about parking, reach and access, in the order they were written. */
+  checks: readonly Pick<CheckRow, 'fact' | 'value' | 'source' | 'parking_spot_id' | 'checked_at' | 'evidence_note'>[]
 }
 
 /**
@@ -70,17 +70,38 @@ const latest = (moments: readonly string[]) => moments.reduce<string | null>((la
 /** The spot a visit used, while it is still there. One that is gone stays gone. */
 const spotUsed = (draft: PlaceDraft, visit: Visit) => draft.spots.find((spot) => spot.id === visit.parking_spot_id && spot.state !== 'gone')
 
-function applyParking(draft: PlaceDraft, visit: Visit, { checks }: History): PlaceDraft {
+function applyParking(draft: PlaceDraft, visit: Visit, record: History): PlaceDraft {
   const spot = spotUsed(draft, visit)
   if (!spot || visit.parking === null) return draft
   const about = { spot_id: spot.id, ...evidenceOf(visit) }
   if (visit.parking === 'bad') {
     // The owner put the spot right after this visit: that is the later word.
-    const corrected = checks.some((row) => row.fact === 'parking' && row.parking_spot_id === spot.id && row.source === 'owner' && time(row.checked_at) > time(visit.at))
+    const corrected = record.checks.some((row) => row.fact === 'parking' && row.parking_spot_id === spot.id && row.source === 'owner' && time(row.checked_at) > time(visit.at))
     return corrected ? draft : setFact(draft, { fact: 'parking', value: 'flagged', ...about })
   }
   const confirmed = time(visit.at) > time(spot.checked_at) ? confirmFact(draft, { fact: 'parking', ...about }) : draft
-  return spot.reach === 'unknown' ? setFact(confirmed, { fact: 'reach', value: 'confirmed', ...about }) : confirmed
+  // The way in came into doubt after this visit, so the visit doesn't speak of it as it is now.
+  const word = lastWordOnReach(spot.id, record)
+  const doubted = word?.known === false && time(word.at) > time(visit.at)
+  return spot.reach === 'unknown' && !doubted ? setFact(confirmed, { fact: 'reach', value: 'confirmed', ...about }) : confirmed
+}
+
+/** The note core/places.ts leaves on each spot when the pin moves away from it, whoever moved it. */
+const PLACE_MOVED = 'the place moved'
+
+/**
+ * The last word on whether a person can walk from a spot, this card's own left out: the owner's, a
+ * pin that moved, or another card that found the parking as described. A data set's is not one.
+ */
+function lastWordOnReach(spotId: string, { checks, others }: History): { at: string; known: boolean } | null {
+  const words = [
+    ...checks
+      .filter((row) => row.fact === 'reach' && row.parking_spot_id === spotId && (row.source === 'owner' || row.evidence_note === PLACE_MOVED))
+      .map((row) => ({ at: row.checked_at, known: row.value !== 'unknown' })),
+    ...others.filter((other) => other.parking_spot_id === spotId && other.parking === 'as-described').map((other) => ({ at: other.at, known: true })),
+  ]
+  // Of two at the same moment, the one written last stands.
+  return words.reduce<(typeof words)[number] | null>((last, word) => (last === null || time(word.at) >= time(last.at) ? word : last), null)
 }
 
 function applyAccess(draft: PlaceDraft, visit: Visit): PlaceDraft {
@@ -124,9 +145,9 @@ function undoParking(draft: PlaceDraft, visit: Visit, record: History, now: stri
   }
   let next = draft
   if (time(spot.checked_at) === time(visit.at)) next = putBack(next, visit, now, { spot, columns: { checked_at } }, { fact: 'parking', value: spot.state })
-  // This card is what said a person can walk from here, unless the owner or another card did too.
+  // This card is what said a person can walk from here, unless the last word without it says so too.
   const saidSo = record.checks.some((row) => row.fact === 'reach' && row.source === 'card' && row.parking_spot_id === spot.id)
-  const saidByOthers = cards.some((card) => card.parking === 'as-described') || rows.some((row) => row.fact === 'reach' && row.source === 'owner')
+  const saidByOthers = lastWordOnReach(spot.id, record)?.known ?? false
   if (spot.reach === 'confirmed' && saidSo && !saidByOthers) next = putBack(next, visit, now, { spot, columns: { reach: 'unknown', walk_to_place_m: null } }, { fact: 'reach', value: 'unknown' })
   return next
 }

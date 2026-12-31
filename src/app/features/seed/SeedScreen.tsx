@@ -28,7 +28,7 @@ export function SeedScreen() {
   const places = useSeedPlaces()
   const walks = useWalksWithoutPlace()
   return (
-    <Screen title={copy.title} lead={copy.lead} back="/settings" width="wide">
+    <Screen title={copy.title} lead={copy.lead} back="/places" width="wide">
       <Loaded query={places}>{({ places: seeds }) => <Loaded query={walks}>{(answer) => (seeds.length + answer.walks.length === 0 ? <EmptyState icon={FileQuestion} title={copy.emptyTitle}>{copy.emptyBody}</EmptyState> : <Review seeds={seeds} walks={answer.walks} />)}</Loaded>}</Loaded>
     </Screen>
   )

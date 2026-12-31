@@ -3,7 +3,7 @@
 //
 // A place's name is never in a web address: a search travels in a body.
 import { z } from 'zod'
-import { Access, Dogs, Id, PlaceState, RetiredReason, SourceKey, TagSlug } from './core.ts'
+import { Access, Day, Dogs, Id, IsolatedGuess, Lack, LandKind, Lat, Lon, Moment, ParkingSpotView, PlaceState, Rating, RetiredReason, SourceKey, Tag, TagSlug, WalkOrigin } from './core.ts'
 
 /** The body of `POST /api/v1/places/search`. What is left out does not narrow the list. */
 export const PlaceSearch = z.object({
@@ -43,3 +43,76 @@ export const PlaceSearchAnswer = z.object({
   next: Id.nullable(),
 })
 export type PlaceSearchAnswer = z.infer<typeof PlaceSearchAnswer>
+
+/** `GET /api/v1/places/counts`: how many the list holds. A retired place counts only as retired. */
+export const PlaceCounts = z.object({
+  states: z.object({ unlocated: z.number().int(), candidate: z.number().int(), checked: z.number().int(), retired: z.number().int() }),
+  walked: z.number().int(),
+  /** Every tag that can be filtered on, in its order. */
+  tags: z.array(Tag.pick({ slug: true, label: true }).extend({ count: z.number().int() })),
+  sources: z.array(z.object({ source: SourceKey, count: z.number().int() })),
+})
+export type PlaceCounts = z.infer<typeof PlaceCounts>
+
+// ---------------------------------------------------------------------------------------------
+// One place
+// ---------------------------------------------------------------------------------------------
+
+/** Where a fact came from: whose word it is, when it was last checked, and what stands behind it. */
+export const PlaceEvidence = z.object({
+  source: SourceKey,
+  checked_at: Moment,
+  /** Only ever a web address. */
+  evidence_url: z.string().nullable(),
+  evidence_note: z.string().nullable(),
+})
+export type PlaceEvidence = z.infer<typeof PlaceEvidence>
+
+export const PlaceSpot = ParkingSpotView.extend({
+  /** Whether it counts: it is there, and a person can walk from it to the place. */
+  counts: z.boolean(),
+  /** The one a pick shows. */
+  shown: z.boolean(),
+  evidence_url: z.string().nullable(),
+  evidence_note: z.string().nullable(),
+})
+export type PlaceSpot = z.infer<typeof PlaceSpot>
+
+/** `GET /api/v1/places/:id`: a place with all that is known of it and who says so. */
+export const PlaceView = z.object({
+  id: Id,
+  name: z.string(),
+  summary: z.string().nullable(),
+  lat: Lat.nullable(),
+  lon: Lon.nullable(),
+  state: PlaceState,
+  retired_reason: RetiredReason.nullable(),
+  /** The place a duplicate turned out to be. */
+  merged_into: z.object({ id: Id, name: z.string() }).nullable(),
+  access: Access,
+  dogs: Dogs,
+  dogs_note: z.string().nullable(),
+  land_kind: LandKind.nullable(),
+  walk_m: z.number().int().nullable(),
+  isolated: IsolatedGuess,
+  standout: z.boolean(),
+  source: SourceKey,
+  tags: z.array(Tag.pick({ slug: true, label: true })),
+  spots: z.array(PlaceSpot),
+  /** For each fact that is known, who says so. A fact nobody has looked up is null. */
+  evidence: z.object({
+    location: PlaceEvidence.nullable(),
+    access: PlaceEvidence.nullable(),
+    dogs: PlaceEvidence.nullable(),
+    'walk-m': PlaceEvidence.nullable(),
+    isolated: PlaceEvidence.nullable(),
+  }),
+  /** Every source that knows it, with its own name for it and a link to its record. */
+  sources: z.array(z.object({ source: SourceKey, name: z.string().nullable(), url: z.string().nullable(), last_seen_at: Moment })),
+  walks: z.array(z.object({ id: Id, walked_on: Day.nullable(), origin: WalkOrigin, memo: z.string().nullable(), rating: Rating.nullable() })),
+  /** What the check still lacks before it can be `checked`. */
+  lacks: z.array(Lack),
+  /** Whether an ask may pick it, by the one rule. A walked place that is pickable is an already been. */
+  pickable: z.boolean(),
+})
+export type PlaceView = z.infer<typeof PlaceView>

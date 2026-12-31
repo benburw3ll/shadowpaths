@@ -1,7 +1,7 @@
 // What the place screens read and write. A place's name is only ever sent in a body.
-import { type QueryClient, keepPreviousData, useQuery } from '@tanstack/react-query'
+import { type QueryClient, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { type PlaceSearch, PlaceSearchAnswer } from '../../../shared/contracts/places.ts'
+import { PlaceCounts, type PlaceSearch, PlaceSearchAnswer, PlaceView } from '../../../shared/contracts/places.ts'
 import { api } from '../../lib/api.ts'
 
 /** What shows places or is worked out from them. Whoever changes a place calls it. */
@@ -20,6 +20,8 @@ export function useSettled<T>(value: T, ms = 250): T {
   return settled
 }
 
+const search = (body: Partial<PlaceSearch>, signal: AbortSignal) => api(PlaceSearchAnswer, '/places/search', { method: 'POST', body, signal })
+
 const FOUND_AT_MOST = 8
 
 /** The first few places with these words in their name. */
@@ -27,8 +29,33 @@ export function useFindPlaces(text: string) {
   const words = text.trim()
   return useQuery({
     queryKey: ['places', 'find', words],
-    queryFn: ({ signal }) => api(PlaceSearchAnswer, '/places/search', { method: 'POST', body: { text: words, limit: FOUND_AT_MOST } satisfies Partial<PlaceSearch>, signal }),
+    queryFn: ({ signal }) => search({ text: words, limit: FOUND_AT_MOST }, signal),
     enabled: words !== '',
     placeholderData: keepPreviousData,
   })
+}
+
+/** What narrows the list. */
+export type PlaceFilters = Pick<PlaceSearch, 'text' | 'states' | 'tags' | 'sources' | 'walked'>
+export const NO_FILTERS: PlaceFilters = { text: '', states: [], tags: [], sources: [], walked: null }
+
+export function usePlaceList(filters: PlaceFilters) {
+  return useInfiniteQuery({
+    queryKey: ['places', 'list', filters],
+    queryFn: ({ pageParam, signal }) => search({ ...filters, cursor: pageParam }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Counting passes over the whole list, so it is not done again on every visit. */
+export function usePlaceCounts() {
+  return useQuery({ queryKey: ['places', 'counts'], queryFn: () => api(PlaceCounts, '/places/counts'), staleTime: 5 * 60_000 })
+}
+
+export const placeKey = (id: string) => ['places', 'one', id] as const
+
+export function usePlace(id: string) {
+  return useQuery({ queryKey: placeKey(id), queryFn: () => api(PlaceView, `/places/${id}`) })
 }

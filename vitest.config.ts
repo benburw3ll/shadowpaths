@@ -12,6 +12,8 @@ export default defineConfig({
     projects: [
       {
         // The Worker's code, in the Workers runtime, with a local D1 database for each test file.
+        // As in a build, there is no development identity: a request needs a token (tests/worker/app.ts).
+        define: { __DEV_IDENTITY__: 'false' },
         plugins: [
           cloudflareTest({
             wrangler: { configPath: './wrangler.jsonc' },

@@ -16,7 +16,7 @@ This record replaces only the lines it names. Every decision in the three record
 ### Facts that change what is built
 
 1. **The drive-time service has a new host** (ADR 0005, decision 1). The host most examples name answers "410 Gone" ([notice](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912)). The app calls `https://api.heigit.org/openrouteservice/v2/`, and the base address is a setting.
-2. **The page's referrer policy is `strict-origin-when-cross-origin`,** not `no-referrer` (ADR 0005, decision 5). The tile service tells web apps apart by the `Referer` header ([terms](https://openfreemap.org/tos/)). Only the app's origin is sent, never a path, so the tile host still learns nothing about a place or an ask.
+2. **The page's referrer policy is `strict-origin-when-cross-origin`,** not `no-referrer` (ADR 0005, decision 5, and the row "Tiles" of decision 9). The tile service tells web apps apart by the `Referer` header ([terms](https://openfreemap.org/tos/)). Only the app's origin is sent, never a path, so the tile host still learns nothing about a place or an ask.
 3. **The ceiling on a dig's searches holds only when the model calls the tools itself** (ADR 0006, decision 1). `max_uses` counts one request, under the default caller ([web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)). Each tool is sent with `allowed_callers: ["direct"]`, and the ledger counts what the answer says was used.
 4. **The first state agency's adapter is unblocked** (ADR 0004, decision 1 and the last consequence). Its [data licence](https://www.dnr.state.mn.us/sitetools/data_software_license.html) has been read in full: private use with the credit it asks for is allowed.
 5. **Dog rules are keyed by the state as well as the kind of land** (ADR 0004, decision 6, the table under "Dogs"). One state bans dogs from most natural areas and the next allows them in most of its own ([natural areas](https://dnr.wisconsin.gov/topic/Lands/NaturalAreas/pets.html)), and the lead is 8 feet there and 6 here ([pets in parks](https://dnr.wisconsin.gov/topic/parks/rules/pets)). A state's row speaks only for that state. A state with no rows is `unknown`, and federal land has one row for the whole country. The rows, each with its link, are in `src/worker/features/check/dogs.ts`.
@@ -39,9 +39,16 @@ This record replaces only the lines it names. Every decision in the three record
 13. **Blocked sites are bare domains,** on both of the dig's tools (ADR 0006, decision 1). The curated site whose terms could not be read has been read: they allow no copying or compiling ([terms](https://www.atlasobscura.com/terms)), so it stays blocked (ADR 0004, decision 1).
 14. **Drive times carry the share-alike licence CC BY-SA 4.0, and personal data may not be sent** ([terms](https://account.heigit.org/info/tos)) (ADR 0005, decision 1). Storing results is not forbidden, and the list is never shared. The origin sent is rounded and carries no label.
 
+### What building it changed
+
+15. **Set Home confirms a typed address by its words** (ADR 0005, decisions 6 and 9). The address the lookup matched is shown as text, and a map opens only when the owner asks to move the pin. A map drawn there by itself would tell the tile service where Home is, which decision 9 rules out. So "confirm on the map" in issue #28 was built as "confirm by address".
+16. **The register brings in old works only** (ADR 0004, decision 3, "In the register: any listing"). Most listings are houses, banks and churches, and each one by a road would be an extra, which are meant to be rare. A listing that matches no place in the list comes in only when its name says mill, mine, bridge, kiln, furnace, quarry, elevator, fort, depot or ruins. The others are counted and left out. A listing that matches a place is always kept with it.
+17. **Wikidata is not asked for mines, quarries or dams** (ADR 0004, decision 3). An item seldom says whether it is still worked, and a quarry counts there as a kind of mine. The open map brings the old ones, by tags that say they are old.
+18. **"The same unit of public land" means all along the line** (ADR 0004, decision 6, reach `adjacent`). One unit can be in parts with private land in between, so the whole straight line from the spot to the place has to lie on it. Beyond 75 m, a way on foot that the map holds goes first, and the spot is then `routed`.
+
 ### Facts still not proven
 
-15. These are not relied on, and a page that settles one is added to this list:
+19. These are not relied on, and a page that settles one is added to this list:
     - The Park Service's own page on its material being in the public domain did not show that wording when read (ADR 0004, row `nrhp`).
     - Whether the 50 outside calls start again at each step of a dig (ADR 0006, decision 9). The dig stays under 50 in all.
     - The address lookup's real rate limit (ADR 0005, decision 6).
@@ -49,7 +56,7 @@ This record replaces only the lines it names. Every decision in the three record
 ## Consequences
 
 - A place in a state with no rows shows its dogs as not known until the rows are read and added, which is a few lines for each state.
-- A pull of public land needs the service to answer for each page. A pull that stops partway keeps the pages it has.
+- A pull of public land needs the service to answer for each page. A pull that stops partway through a file starts that file again.
 - The check of one place depends on a service run by volunteers that is often busy. A place then stays as it was, and the button can be pressed again.
 - Two more addresses are settings, so a service that moves is a change of a setting and not a release.
 

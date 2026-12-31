@@ -85,6 +85,24 @@ describe('what the cards say', () => {
     await applyWrites(env.DB, [settingWrite('taste.long_walk_m', 6500, AT)])
     expect(scorePlace(await loadTaste(env), place).reasons.map((reason) => reason.key)).toEqual(['isolated:yes'])
   })
+
+  it('lets a walk from the seed vote, with no day and a card that holds the rating alone', async () => {
+    await walked({ name: 'Sample Timber Bridge', tags: ['rail-bed'], rating: 'loved' })
+    await walked({ name: 'Mock Schoolhouse', tags: ['urban'], rating: 'never-again' })
+    await applyWrites(env.DB, [
+      { sql: `UPDATE walks SET origin = 'seed', walked_on = NULL`, params: [] },
+      { sql: 'UPDATE cards SET note = NULL', params: [] },
+    ])
+    const bare = { origin: 'seed', walked_on: null, parking: null, people: null, access_problem: null, would_come_back: null, note: null }
+    expect(await rowsOf('SELECT w.origin, w.walked_on, c.rating, c.parking, c.people, c.access_problem, c.would_come_back, c.note FROM walks w JOIN cards c ON c.walk_id = w.id ORDER BY c.rating')).toEqual([
+      { ...bare, rating: 'loved' },
+      { ...bare, rating: 'never-again' },
+    ])
+    const [bridge, school] = [await score('rail-bed'), await score('urban')]
+    expect(bridge.score).toBeGreaterThan(0)
+    expect(bridge.reasons).toEqual([{ key: 'tag:rail-bed', from: 'learned', walks: 1, loved: 1, example: 'Sample Timber Bridge' }])
+    expect(school.score).toBeLessThan(0)
+  })
 })
 
 describe('corrections', () => {

@@ -429,6 +429,8 @@ export function putSpot(draft: PlaceDraft, input: NewSpot): PlaceDraft {
     let next = draft
     const mine = maySet(draft, { fact: 'reach', spot_id: known.id, value: input.reach, ...evidence })
     if (mine) next = withSpot(next, known.id, { lat: input.lat, lon: input.lon, kind: input.kind, note: input.note ?? null }, input.checked_at)
+    // A stored drive goes to where the pin was, so a moved pin has none and gets a new one.
+    if (mine && (known.lat !== input.lat || known.lon !== input.lon)) next = { ...next, also: [...next.also, deleteRows('drive_times', { parking_spot_id: known.id })] }
     if (known.state === 'ok') next = confirmFact(next, { fact: 'parking', spot_id: known.id, ...evidence })
     return setFact(next, { fact: 'reach', spot_id: known.id, value: input.reach, walk_to_place_m: input.walk_to_place_m, way_in: input.way_in ?? null, ...evidence })
   }

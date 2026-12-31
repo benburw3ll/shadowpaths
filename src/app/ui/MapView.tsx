@@ -86,7 +86,7 @@ export function MapView({ label, pins, onDrop, size = 'card' }: MapViewProps) {
         </Suspense>
       )}
       {words && (
-        <p role="status" className="glass-sheet absolute inset-x-3 top-3 m-0 rounded-chip px-4 py-2.5 text-note font-medium">
+        <p role="status" className="glass-sheet absolute right-20 bottom-3 left-3 m-0 rounded-chip px-4 py-2.5 text-note font-medium">
           {words}
         </p>
       )}

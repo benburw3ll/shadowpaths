@@ -1,7 +1,7 @@
 // The seed: the shapes its API takes and answers with, shared by the Worker and the app.
 // The stored choices and the types more than one feature uses are in ./core.ts.
 import { z } from 'zod'
-import { Day, Rating } from './core.ts'
+import { Access, Day, Dogs, Id, Lat, Lon, PlaceState, Rating, RetiredReason, TagSlug } from './core.ts'
 
 // ---------------------------------------------------------------------------------------------
 // The seed file, version 1: places already known, loaded once by a command on the owner's machine.
@@ -78,3 +78,92 @@ export type SeedRecord = z.infer<typeof SeedRecord>
 
 /** The fields a record may have. Anything else is left out and counted. */
 export const SEED_FIELDS = Object.keys(fields) as (keyof typeof fields)[]
+
+// ---------------------------------------------------------------------------------------------
+// The review: which of the places already known were walked, and where each one is
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One record of the seed and the place it stands for now. After a match is accepted that is the
+ * matched place, so the number of records never changes.
+ */
+export const SeedPlace = z.object({
+  /** The record's own key, which is its key in a list too: two records can be one place. */
+  ref: z.string(),
+  /** What the seed calls it. */
+  name: z.string(),
+  place: z.object({
+    id: Id,
+    name: z.string(),
+    state: PlaceState,
+    retired_reason: RetiredReason.nullable(),
+    /** Whether it is on the map. */
+    located: z.boolean(),
+  }),
+  /** The walk a tick stands for, or null. A walk logged in the app is not this one. */
+  tick: z.object({ walked_on: Day.nullable(), rating: Rating.nullable() }).nullable(),
+  /** Walks logged in the app. They change in the walk log, never here. */
+  logged: z.number().int(),
+  /** The rating of the last logged walk. */
+  logged_rating: Rating.nullable(),
+  /** Places on the map with the same name, which it may be. Null in the answer to a tick, which changes none. */
+  matches: z.number().int().nullable(),
+})
+export type SeedPlace = z.infer<typeof SeedPlace>
+
+export const isWalked = (seed: Pick<SeedPlace, 'tick' | 'logged'>): boolean => seed.tick !== null || seed.logged > 0
+
+/**
+ * Nothing is left to say about it: it is on the map, out for good, or walked with no place that it
+ * may be. A match that turns up later opens it again, since a place walked under a name alone could
+ * else be offered as new.
+ */
+export const isSettled = (seed: SeedPlace): boolean => !seed.matches && (seed.place.located || seed.place.state === 'retired' || isWalked(seed))
+
+/** `GET /api/v1/seed/places`. */
+export const SeedPlacesAnswer = z.object({ places: z.array(SeedPlace) })
+export type SeedPlacesAnswer = z.infer<typeof SeedPlacesAnswer>
+
+/** The body of `PUT /api/v1/seed/places/:id/walked`, which answers with `SeedPlacesAnswer` for that place. */
+export const SetWalked = z.object({
+  walked: z.boolean(),
+  /** Left out, the rating stays as it is. Null takes it away. */
+  rating: Rating.nullable().optional(),
+  /** Only to put back a tick that was taken away. A new tick has no day. */
+  walked_on: Day.nullable().optional(),
+})
+export type SetWalked = z.infer<typeof SetWalked>
+
+/** A place on the map with the same name as one that is not. */
+export const SeedMatch = z.object({
+  id: Id,
+  name: z.string(),
+  summary: z.string().nullable(),
+  lat: Lat,
+  lon: Lon,
+  access: Access,
+  dogs: Dogs,
+  tags: z.array(TagSlug),
+  walked: z.boolean(),
+})
+export type SeedMatch = z.infer<typeof SeedMatch>
+
+/** `GET /api/v1/seed/places/:id/matches`. */
+export const SeedMatchesAnswer = z.object({ matches: z.array(SeedMatch) })
+export type SeedMatchesAnswer = z.infer<typeof SeedMatchesAnswer>
+
+/** The body of `POST …/accept-match` ("Same place") and `POST …/refuse-match` ("Not the same"). */
+export const MatchChoice = z.object({ place_id: Id })
+export type MatchChoice = z.infer<typeof MatchChoice>
+
+/** A walk from the seed that no place is known for. */
+export const WalkWithoutPlace = z.object({ id: Id, memo: z.string(), walked_on: Day.nullable(), rating: Rating.nullable() })
+export type WalkWithoutPlace = z.infer<typeof WalkWithoutPlace>
+
+/** `GET /api/v1/seed/walks-without-place`, and the answer of `PUT /api/v1/seed/walks/:id/place`. */
+export const WalksWithoutPlaceAnswer = z.object({ walks: z.array(WalkWithoutPlace) })
+export type WalksWithoutPlaceAnswer = z.infer<typeof WalksWithoutPlaceAnswer>
+
+/** The body of `PUT /api/v1/seed/walks/:id/place`. Null takes the walk off its place again. */
+export const AttachWalk = z.object({ place_id: Id.nullable() })
+export type AttachWalk = z.infer<typeof AttachWalk>

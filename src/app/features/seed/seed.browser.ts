@@ -1,0 +1,109 @@
+import type { Page } from '@playwright/test'
+import { answer, expect, shot, test } from '../../../../tests/browser/harness.ts'
+import type { SeedMatchesAnswer, SeedPlace, SeedPlacesAnswer, WalksWithoutPlaceAnswer } from '../../../shared/contracts/seed.ts'
+
+const WHERE = 'features/seed'
+const id = (n: number) => `01930000-0009-7000-8000-${String(n).padStart(12, '0')}`
+const seed = (n: number, name: string, more: Partial<SeedPlace> = {}, place: Partial<SeedPlace['place']> = {}): SeedPlace => ({
+  ref: String(n),
+  name,
+  place: { id: id(n), name, state: 'unlocated', retired_reason: null, located: false, ...place },
+  tick: null,
+  logged: 0,
+  logged_rating: null,
+  matches: 0,
+  ...more,
+})
+
+const PLACES: SeedPlacesAnswer = {
+  places: [
+    seed(1, 'Demo Brickworks', { matches: 1 }),
+    seed(2, 'Example Hidden Falls', { tick: { walked_on: null, rating: 'loved' }, matches: 1 }),
+    seed(3, 'Fixture Fire Lookout'),
+    seed(4, 'Mock Schoolhouse'),
+    seed(5, 'Sample Pump House', { tick: { walked_on: null, rating: 'fine' } }, { state: 'candidate', located: true }),
+    seed(6, 'Sample Timber Bridge', { tick: { walked_on: null, rating: 'loved' } }),
+    seed(7, 'Testbury Quarry', { logged: 2, logged_rating: 'loved' }, { name: 'Testbury Quarry Pond', state: 'checked', located: true }),
+    seed(8, 'Trial Gravel Pit', { tick: { walked_on: null, rating: 'never-again' } }, { state: 'retired', retired_reason: 'never-again' }),
+  ],
+}
+const MATCHES: SeedMatchesAnswer = {
+  matches: [{ id: id(20), name: 'Demo Brickworks', summary: 'Two kilns and a tall chimney at the edge of a field.', lat: 30.42, lon: -39.63, access: 'walkable', dogs: 'unknown', tags: ['industrial', 'abandoned'], walked: false }],
+}
+const WALKS: WalksWithoutPlaceAnswer = {
+  walks: [
+    { id: id(30), memo: 'the walk along the old timber bridge', walked_on: null, rating: 'loved' },
+    { id: id(31), memo: 'gravel road past the tall water tower, then back by the canal', walked_on: '2024-10-05', rating: null },
+  ],
+}
+
+async function review(page: Page): Promise<void> {
+  await answer(page, 'GET', '/seed/places', PLACES)
+  await answer(page, 'GET', '/seed/walks-without-place', WALKS)
+  await answer(page, 'GET', `/seed/places/${id(1)}/matches`, MATCHES)
+  await page.goto('/places/seed')
+  await expect(page.getByRole('heading', { name: 'Places you already knew' })).toBeVisible()
+}
+
+test('a tick, a rating and an untick land, and the row stays put until the view changes', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByRole('link', { name: /Places you already knew/ }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'Mock Schoolhouse' })
+  const tick = row.getByRole('checkbox', { name: 'Walked: Mock Schoolhouse' })
+  await expect(tick).not.toBeChecked()
+  await tick.click()
+  await expect(tick).toBeChecked()
+  await row.getByRole('button', { name: 'Fine' }).click()
+  await expect(row.getByRole('button', { name: 'Fine' })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.reload()
+  await page.getByRole('radio', { name: 'All' }).click()
+  await expect(row.getByRole('button', { name: 'Fine' })).toHaveAttribute('aria-pressed', 'true')
+  await row.getByRole('button', { name: 'Never again' }).click()
+  await expect(page.getByRole('dialog', { name: 'Never go back to Mock Schoolhouse?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await tick.click()
+  await expect(tick).not.toBeChecked()
+  await expect(page.getByText('No longer marked as walked')).toBeVisible()
+  await page.reload()
+  await expect(row.getByRole('checkbox')).not.toBeChecked()
+})
+
+test('the review, its match and its pin', async ({ page }) => {
+  await review(page)
+  await shot(page, WHERE, 'seed-to-settle')
+  await page.getByRole('radio', { name: 'All' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'On the map as Testbury Quarry Pond' })).toBeVisible()
+  await shot(page, WHERE, 'seed-all', { fullPage: true })
+
+  await page.getByRole('button', { name: 'Match found' }).first().click()
+  const match = page.getByRole('dialog', { name: 'Is it this Demo Brickworks?' })
+  await expect(match.getByRole('button', { name: 'Not the same' })).toBeVisible()
+  await shot(page, WHERE, 'seed-match')
+  await match.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Pin it' }).first().click()
+  const pin = page.getByRole('dialog', { name: 'Where is Fixture Fire Lookout?' })
+  await expect(pin.getByRole('button', { name: 'It is here' })).toBeDisabled()
+  const map = pin.getByRole('group', { name: 'Map for dropping a pin' })
+  await expect(map).toHaveAttribute('aria-busy', 'false')
+  for (let taps = 0; taps < 6 && (await pin.getByText('Got it.').count()) === 0; taps++) {
+    await map.click({ position: { x: 120, y: 160 } })
+    await expect(map).toHaveAttribute('aria-busy', 'false')
+  }
+  await expect(pin.getByRole('button', { name: 'It is here' })).toBeEnabled()
+  await shot(page, WHERE, 'seed-pin')
+})
+
+test('a walk with no place is attached to one found by its name', async ({ page }) => {
+  await review(page)
+  await page.getByRole('radio', { name: /No place/ }).click()
+  await expect(page.getByText('the walk along the old timber bridge')).toBeVisible()
+  await shot(page, WHERE, 'seed-walks')
+  await page.getByRole('button', { name: 'Attach to a place' }).first().click()
+  const sheet = page.getByRole('dialog', { name: 'Which place was it?' })
+  await sheet.getByRole('textbox', { name: 'Find a place' }).fill('bridge')
+  await expect(sheet.getByRole('button', { name: /Sample Timber Bridge/ })).toBeVisible()
+  await shot(page, WHERE, 'seed-attach')
+})

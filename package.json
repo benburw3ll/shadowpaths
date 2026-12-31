@@ -15,14 +15,16 @@
     "test": "pnpm test:scripts && pnpm test:unit",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "test:unit": "vitest run",
+    "test:built": "vitest run --config vitest.built.config.ts",
     "test:browser": "vite build && playwright test",
     "shots": "vite build && playwright test --update-snapshots=all",
     "sp": "node cli/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "node cli/index.ts db-migrate-local",
+    "deploy": "node cli/index.ts deploy",
     "check:personal": "node scripts/check-personal.mjs",
     "check:fixtures": "node scripts/check-fixtures.mjs",
-    "check": "pnpm check:personal && pnpm check:fixtures && pnpm typecheck && pnpm lint && pnpm test && pnpm build && playwright test"
+    "check": "pnpm check:personal && pnpm check:fixtures && pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:built && playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",

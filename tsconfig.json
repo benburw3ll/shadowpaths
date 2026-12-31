@@ -7,5 +7,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["cli", "fixtures", "src/shared", "tests/node", "tests/setup", "*.config.ts"]
+  "include": ["cli", "fixtures", "src/shared", "tests/node", "tests/built", "tests/setup", "*.config.ts"]
 }

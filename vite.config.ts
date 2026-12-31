@@ -54,6 +54,12 @@ function serviceWorkerFiles(): Plugin {
 
 export default defineConfig({
   plugins: [
+    {
+      // Only `pnpm dev` has the development identity (src/worker/auth/). It hangs on the command and
+      // on no environment variable, so nothing set in a shell can put it in a build.
+      name: 'shadowpaths:dev-identity',
+      config: (_config, { command, isPreview }) => ({ define: { __DEV_IDENTITY__: JSON.stringify(command === 'serve' && !isPreview) } }),
+    },
     react(),
     tailwindcss(),
     cloudflare({

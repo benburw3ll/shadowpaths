@@ -1,13 +1,9 @@
 // The chain as a caller meets it: the health route, the one error shape, and the app's page for
-// everything that is not the API.
-import { env } from 'cloudflare:workers'
+// everything that is not the API. Who gets in is tested in src/worker/auth/.
 import { describe, expect, it } from 'vitest'
 import { ApiErrorBody, Health } from '../../src/shared/contracts/errors.ts'
 import { FEATURE_NAMES } from '../../src/shared/features.ts'
-import { createApp } from '../../src/worker/app.ts'
-
-const app = createApp()
-const call = (path: string, init?: RequestInit) => app.fetch(new Request(`http://localhost${path}`, init), env)
+import { call } from './app.ts'
 
 describe('the chain', () => {
   it('answers GET /api/v1/health', async () => {

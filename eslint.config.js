@@ -14,10 +14,15 @@ const noRawSockets = {
 
 export default tseslint.config(
   {
-    ignores: ['dist/', '.dev-home/', '.wrangler/', 'coverage/', 'test-results/', 'playwright-report/', 'node_modules/'],
+    ignores: ['dist/', '.dev-home/', '.wrangler/', '.claude/', 'coverage/', 'test-results/', 'playwright-report/', 'node_modules/'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // Other checkouts of this repo can sit under .claude/worktrees/, each with its own copy of
+    // this file. Say which root is this one's, so the parser never has to choose between them.
+    languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } },
+  },
   {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],

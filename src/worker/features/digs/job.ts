@@ -9,9 +9,8 @@ import { logLine } from '../../lib/log.ts'
 import { loadSettings } from '../../lib/settings.ts'
 import { findsIn, research } from './answer.ts'
 import { type CheckDeps, type CheckInput, type RawFind, lookAtFinds, saveFinds } from './checks.ts'
-import { type CallOptions, PATIENCE_MS, answersAreSet, costOfDig } from './model/index.ts'
+import { type CallOptions, PATIENCE_MS, costOfDig } from './model/index.ts'
 import { type Kind, buildDigRequest } from './request.ts'
-import { setDeps } from './set-dig.ts'
 
 const MINUTE = 60_000
 
@@ -47,7 +46,7 @@ export async function runDig(env: Env, digId: string, steps: Steps, options: Job
     if (!asked.ok) return await steps.do('fail', AGAIN, () => fail(env, digId, asked.reason))
 
     const input: CheckInput = { dig_id: digId, ...asked }
-    const deps = options.deps ?? (import.meta.env.DEV && answersAreSet(env) ? setDeps(asked.ask) : undefined)
+    const { deps } = options
     let looked = await steps.do('look 1', ONCE, () => lookAtFinds(env, input, deps))
     for (let n = 2; looked.unread && n <= LOOKS; n++) {
       await steps.sleep(`wait ${n}`, LOOK_WAIT_MS)

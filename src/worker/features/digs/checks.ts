@@ -53,7 +53,8 @@ export interface CheckDeps {
   around: (env: Env, points: readonly RefPoint[], radius_m: number) => Promise<MapFeature[]>
 }
 
-const REAL: CheckDeps = { assess: assessPlaces, drive: driveMinutesFor, around: (env, points, radius_m) => mapDataSeam(env).around(points, radius_m) }
+/** The real ones: the check, the drive times and the map. */
+export const REAL: CheckDeps = { assess: assessPlaces, drive: driveMinutesFor, around: (env, points, radius_m) => mapDataSeam(env).around(points, radius_m) }
 
 export type CheckCounts = Record<DigFindOutcome, number>
 

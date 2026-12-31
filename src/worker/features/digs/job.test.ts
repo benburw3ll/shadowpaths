@@ -5,12 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SET_DIG_READ, goodAssessment, setDigFinds } from '../../../../fixtures/digs/index.ts'
 import { emptyDatabase, env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import type { RowOf } from '../../core/writes.ts'
-import type { CheckDeps } from './checks.ts'
+import { type CheckDeps, REAL } from './checks.ts'
 import { type JobOptions, type Steps, endLateDigs, runDig } from './job.ts'
 import { type FakeAnswer, fakeModelClient } from './model/fake.ts'
 import { ModelCallError } from './model/types.ts'
-import { setDeps } from './set-dig.ts'
-import { SAMPLE_ASK, addDig, ledger, recordProviderLimit, setSetting } from './testing.ts'
+import { addDig, ledger, recordProviderLimit, setSetting } from './testing.ts'
 
 beforeEach(async () => {
   await emptyDatabase()
@@ -36,7 +35,7 @@ async function run(id: string, answers: Parameters<typeof fakeModelClient>[0], o
     },
     sleep: vi.fn(() => Promise.resolve()),
   }
-  await runDig(env, id, steps, { deps: setDeps(SAMPLE_ASK), ...options, client })
+  await runDig(env, id, steps, { ...options, client })
   return { client, seen, steps, row: await digRow(id) }
 }
 
@@ -67,7 +66,7 @@ describe('a dig that goes well', () => {
 
   it('waits and asks the map again before it gives up on finds it can not check', async () => {
     let asked = 0
-    const slow: CheckDeps = { ...setDeps(SAMPLE_ASK), assess: (_env, points) => Promise.resolve(points.map((point) => goodAssessment(point, { checked: ++asked > 3 }))) }
+    const slow: CheckDeps = { ...REAL, assess: (_env, points) => Promise.resolve(points.map((point) => goodAssessment(point, { checked: ++asked > 3 }))) }
     const { seen, steps, row } = await run(await queued(), [found], { deps: slow })
     expect(seen).toEqual(['ask: checking', 'look 1: checking', 'look 2: checking', 'save: done'])
     expect(steps.sleep).toHaveBeenCalledTimes(1)

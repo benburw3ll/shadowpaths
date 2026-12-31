@@ -22,13 +22,7 @@ export type { ModelAnswer, ModelRequest } from './types.ts'
  */
 function clientFor(env: Env): ModelClient | null {
   if (!import.meta.env.DEV) return providerClient(env)
-  return answersAreSet(env) ? fakeModelClient([setDigAnswer]) : providerClient(env)
-}
-
-/** Whether a dig brings back the set dig of fixtures/digs, and so what the map says is set too. */
-export function answersAreSet(env: Env): boolean {
-  if (!import.meta.env.DEV) return false
-  return !hasKey(env) || !callsForReal(env, 'model')
+  return hasKey(env) && callsForReal(env, 'model') ? providerClient(env) : fakeModelClient([setDigAnswer])
 }
 
 export type CallResult =

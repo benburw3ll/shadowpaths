@@ -255,6 +255,14 @@ describe('sources-pull wikidata and nrhp', () => {
     expect(await rows("SELECT p.name AS place, s.name FROM place_sources s JOIN places p ON p.id = s.place_id WHERE s.source_ref = '00000004'")).toEqual([{ place: 'Example Mill Ruins', name: 'Example Company Site' }])
   })
 
+  it('leaves out a listing that was taken off the register, and one whose building is gone', TIME, async () => {
+    await run('osm', 'zz')
+    await run('nrhp', 'zz')
+    // Both are old works by their names, so only their standing in the register keeps them out.
+    expect(await rows("SELECT name FROM places WHERE name LIKE '%Depot%' OR name LIKE '%Bridge%'")).toEqual([])
+    expect(await rows("SELECT 1 FROM place_sources WHERE source_ref IN ('00000005', '00000006')")).toEqual([])
+  })
+
   it('makes a listing by a road an extra and never a pick, and leaves one with no parking a candidate', TIME, async () => {
     await askWikidata()
     const said = await run('nrhp', 'zz')

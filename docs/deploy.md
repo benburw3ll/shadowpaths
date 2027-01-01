@@ -38,9 +38,11 @@ Run every command in the main checkout, on `main`, on the owner's own machine. `
 
 5. **The sign-in in front.** In the Cloudflare dashboard:
 
-   1. Open **Workers & Pages**, this Worker, then its **Access** tab. Select **Protect this Worker behind Access** and **All traffic**.
-   2. The policy must let in one person. Use one policy with the action **Allow** and one rule: **Emails**, the owner's own address. The ready-made choices (everyone in the account, everyone at an e-mail domain) let in more than that, so do not use them. No second policy, and no **Bypass** or **Service Auth** policy.
-   3. Open **Zero Trust**, **Access controls**, **Applications**, and edit this application. Under **Additional settings**, copy the **Application Audience (AUD) Tag**. The team's domain is the team name followed by `.cloudflareaccess.com`.
+   1. Open **Workers & Pages**, this Worker, then its **Security** tab, and select **Enable access**. In the form, choose **All traffic**, not **Previews only**.
+   2. The policy must let in one person. Under **Authentication policy**, add one policy with the action **Allow** and one rule: **Emails**, the owner's own address. The list offers only the policies the account has already: to make one, open **Zero Trust**, **Access controls**, **Policies** and select **Add a policy**, then come back. The ready-made choices (**Cloudflare account**, **Email domain**) let in more than that, so do not use them. No second policy, and no **Bypass** or **Service Auth** policy. **Session duration** is how long a sign-in lasts before the app asks again. Select **Apply Access**.
+   3. On the same tab, select **Manage in Zero Trust** and open this application. Under **Additional settings**, copy the **Application Audience (AUD) Tag**. The team's domain is the team name followed by `.cloudflareaccess.com`. It is the host of the sign-in page that the app's address now sends a stranger to.
+
+   The dashboard was read on 2027-01-01. Its names move: look for the Worker's own page for Access if a tab here is gone.
 
 6. **The other two values.** Run `node cli/index.ts cloud-setup` again. Give `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, and press Enter to skip the one that is there already.
 

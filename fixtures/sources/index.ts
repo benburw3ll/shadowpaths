@@ -105,17 +105,20 @@ export function itemsAnswer(kind: string): string {
 
 /**
  * The register's rows: the elevator, the kiln under another name and a street away, a house beside the
- * elevator's street, and the mill under a name that says nothing of a mill.
+ * elevator's street, and the mill under a name that says nothing of a mill. Then two that are old
+ * works by their names and still must stay out: a depot taken off the register, and a bridge that is gone.
  */
 export const listingsPage = (): string =>
   JSON.stringify({
     type: 'FeatureCollection',
     features: (
       [
-        ['00000001', 'Mockford Grain Elevator', ELEVATOR],
-        ['00000002', 'Kiln, Sample', at([400, 0], OLD_KILN)],
-        ['00000003', 'Sample House', at([0, 300], ELEVATOR)],
-        ['00000004', 'Example Company Site', MILL],
+        ['00000001', 'Mockford Grain Elevator', ELEVATOR, 'Listed', 'True'],
+        ['00000002', 'Kiln, Sample', at([400, 0], OLD_KILN), 'Listed', 'Unknown'],
+        ['00000003', 'Sample House', at([0, 300], ELEVATOR), 'Listed', 'True'],
+        ['00000004', 'Example Company Site', MILL, 'Listed', null],
+        ['00000005', 'Delisted Sample Depot', at([0, 900], ELEVATOR), 'Removed', 'Unknown'],
+        ['00000006', 'Fallen Sample Bridge', at([0, 1500], ELEVATOR), 'Listed', 'False'],
       ] as const
-    ).map(([number, name, { lat, lon }]) => ({ type: 'Feature', properties: { NRIS_Refnum: number, RESNAME: name }, geometry: { type: 'Point', coordinates: [lon, lat] } })),
+    ).map(([number, name, { lat, lon }, status, extant]) => ({ type: 'Feature', properties: { NRIS_Refnum: number, RESNAME: name, STATUS: status, IS_EXTANT: extant }, geometry: { type: 'Point', coordinates: [lon, lat] } })),
   })

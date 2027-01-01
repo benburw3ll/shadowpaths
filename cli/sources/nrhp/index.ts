@@ -10,19 +10,24 @@ import type { Skipped, SourceRecord } from '../record.ts'
 import { stateName } from '../states.ts'
 
 const Listing = z.object({
-  properties: z.object({ NRIS_Refnum: z.string(), RESNAME: z.string().nullable() }),
+  properties: z.object({ NRIS_Refnum: z.string(), RESNAME: z.string().nullable(), STATUS: z.string().nullable(), IS_EXTANT: z.string().nullable() }),
   geometry: z.object({ type: z.literal('Point'), coordinates: z.tuple([z.number(), z.number()]).rest(z.number()) }).nullable(),
 })
 
-const layerFor = (state: string): Layer<z.infer<typeof Listing>> => ({
+/** What the service is asked for one state. */
+export const registerLayer = (state: string): Layer<z.infer<typeof Listing>> => ({
   url: 'https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/0',
-  // A listing that was removed is not one any more, and a building that is gone is nothing to see.
-  where: () => `State='${stateName(state).toUpperCase()}' AND STATUS='Listed' AND (IS_EXTANT IS NULL OR IS_EXTANT<>'False')`,
-  fields: ['NRIS_Refnum', 'RESNAME'],
+  // The state and nothing else. The service answers 403 to a filter with a second condition joined
+  // by AND (seen 2027-01-01), so the rest of the choosing is done here, in `stillListed`.
+  where: () => `State='${stateName(state).toUpperCase()}'`,
+  fields: ['NRIS_Refnum', 'RESNAME', 'STATUS', 'IS_EXTANT'],
   feature: Listing,
 })
 
-export const fetchRegister = (fetching: Fetching, state: string): Promise<string> => fetchPages(fetching, `nrhp-${state}.ndjson`, layerFor(state))
+/** A listing that was removed is not one any more, and a building that is gone is nothing to see. */
+export const stillListed = ({ STATUS, IS_EXTANT }: { STATUS: string | null; IS_EXTANT: string | null }): boolean => STATUS === 'Listed' && IS_EXTANT !== 'False'
+
+export const fetchRegister = (fetching: Fetching, state: string): Promise<string> => fetchPages(fetching, `nrhp-${state}.ndjson`, registerLayer(state))
 
 const OLD_WORKS = /\b(mills?|mines?|bridges?|kilns?|furnaces?|quarr(y|ies)|elevators?|forts?|depots?|ruins?)\b/i
 
@@ -38,7 +43,7 @@ export async function registerRecords(path: string, tags: readonly string[]): Pr
   for await (const { properties, geometry } of readPages(path, Listing)) {
     const source_ref = listingRef(properties.NRIS_Refnum)
     const name = properties.RESNAME?.trim()
-    if (source_ref === null || geometry === null) continue
+    if (source_ref === null || geometry === null || !stillListed(properties)) continue
     if (!name) skipped.nameless++
     // One listing can have several points. The first is the place.
     else if (!records.has(source_ref)) {

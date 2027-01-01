@@ -6,7 +6,7 @@ Tell it how far you want to drive and what kind of place you are in the mood for
 
 ## Where it stands
 
-The first pass is built. It runs on a developer's machine with invented places, and it is not live yet: no real place is loaded, no drive time has come from the routing service, and no research run has reached a model.
+The first pass is built, and it is live for its one owner behind a sign-in. Its place list is filling from the open sources, a day's share at a time. No drive time has come from the routing service yet, and no research run has reached a model. The screens below show invented places.
 
 | An ask | The place chosen, with no signal | The card after a walk | What a dig brought back |
 | --- | --- | --- | --- |

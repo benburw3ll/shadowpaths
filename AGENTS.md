@@ -8,12 +8,14 @@ Shadowpaths finds the owner and their dog somewhere new to walk: odd, abandoned,
 
 **Built, as code:** the first pass, O2 to O8. One Worker serves the app and its API under `/api/v1/` to the owner alone, and the app opens with no signal. The owner can set Home, ask and get picks, log a walk with its card, go through the places they already knew, add to the place list and correct it, start a dig, and see and correct their taste. Commands load the seed, pull a state from the open data and deploy. Every outside service has a fake, and the tests run on the fakes and the invented places.
 
+**Live since 2027-01-01:** the Worker is deployed with its hosted database, and the sign-in in front lets in only the owner: a stranger is sent to the sign-in page, and the owner reaches the app. The seed of places the owner already knew is loaded. States are on, and their first pulls have begun.
+
 **Not real yet:**
 
-- Nothing is deployed: there is no hosted database, no sign-in in front and no app on a phone.
-- There is no real place list: no seed is loaded and no state is pulled. The only places are the invented ones.
+- Home is not set, and the app is not on a phone.
+- The place list is partly filled. A state's first load takes several days at `sources.rows_per_day`: a place costs 40 to 60 rows, so about a thousand go in a day, and the same `sources-pull` commands carry on each day until every source is in. Most of the seed's places still wait for a location, which the owner gives under Places.
 - No drive time has come from the routing service. It needs a key that only the owner can make.
-- No dig has reached a model. It needs a key and a spending limit that only the owner can set.
+- No dig has reached a model. The monthly limit is set at the provider; the key is the owner's to make and place.
 
 The owner's steps for each are in `docs/deploy.md` and the pages it links. When one is done, change its line here.
 

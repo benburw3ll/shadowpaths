@@ -29,13 +29,13 @@ v1, and whatever using it turns up.
 | Milestone                   | Outcome                                                                                                         | Status  |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------- | ------- |
 | O1 Decide the shape         | The decisions everything else builds on, written as ADRs before anything is built twice                         | Started |
-| O2 A home on the phone      | The app is live behind the owner's sign-in, installs to the phone, opens on a desktop, and Home is set          | Planned |
-| O3 The walk log             | A walk is logged with its card in under a minute, and every walk shows in a list and on a map                   | Planned |
-| O4 Places already walked    | The places the owner already knew are loaded once as a private seed, and the owner has ticked which they walked | Planned |
-| O5 The place list           | Sources fill the list with checked places inside the usual drive range, each with tags, access and parking      | Planned |
-| O6 Ask and pick             | An ask returns a few picks not yet walked, with parking, the reason and a navigate button; walked ones are marked | Planned |
-| O7 Dig for something new    | A button sends a model to research new places for one ask, checks each find and keeps the ones that pass        | Planned |
-| O8 Taste                    | The cards re-rank the picks, each pick says why, and a taste page shows what was learned and takes corrections  | Planned |
+| O2 A home on the phone      | The app is live behind the owner's sign-in, installs to the phone, opens on a desktop, and Home is set          | Started |
+| O3 The walk log             | A walk is logged with its card in under a minute, and every walk shows in a list and on a map                   | Started |
+| O4 Places already walked    | The places the owner already knew are loaded once as a private seed, and the owner has ticked which they walked | Started |
+| O5 The place list           | Sources fill the list with checked places inside the usual drive range, each with tags, access and parking      | Started |
+| O6 Ask and pick             | An ask returns a few picks not yet walked, with parking, the reason and a navigate button; walked ones are marked | Started |
+| O7 Dig for something new    | A button sends a model to research new places for one ask, checks each find and keeps the ones that pass        | Started |
+| O8 Taste                    | The cards re-rank the picks, each pick says why, and a taste page shows what was learned and takes corrections  | Started |
 
 ### Advanced
 

@@ -38,6 +38,11 @@ export function useWalkPlace(id: string | null) {
   return useQuery({ queryKey: ['walks', 'place', id], queryFn: () => api(WalkPlace, `/walks/places/${id}`), enabled: id !== null, ...always })
 }
 
+/** Reads one place of the list, to take it as the answer: one the map's search said is in the list already. */
+export function useOpenPlace() {
+  return useMutation({ mutationFn: (id: string) => api(WalkPlace, `/walks/places/${id}`), ...always })
+}
+
 const TYPING_MS = 220
 
 /** The places a name may mean, asked for once the typing pauses. The name goes in the body. */

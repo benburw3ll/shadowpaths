@@ -45,6 +45,38 @@ test('the owner adds a place with a name and a pin', async ({ page }) => {
   await shot(page, WHERE, 'place-added', { fullPage: true })
 })
 
+test('a place picked from what the map has brings its name and its pin, and one in the list already opens', async ({ page, problems }) => {
+  let sent: unknown
+  await page.route('**/api/v1/places', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ status: 409, json: { code: 'conflict', message: 'Not kept: this is a test.' } })
+  })
+  await page.goto('/places/new')
+  const name = page.getByRole('textbox', { name: 'Name', exact: true })
+  const onMap = page.getByRole('list', { name: 'On the map' })
+  await name.fill('specimen lo')
+  await expect(onMap.getByRole('listitem')).toHaveCount(1)
+  await shot(page, WHERE, 'place-add-on-the-map')
+  await onMap.getByRole('button', { name: 'Specimen Lock and Dam Exampleton, ZZ' }).click()
+  await expect(name).toHaveValue('Specimen Lock and Dam')
+  await expect(page.getByText('Got it. Tap again to move the pin.')).toBeVisible()
+  await expect(page.locator('[data-pin=place]')).toBeVisible()
+  // The list folds away once one is taken.
+  await expect(onMap).toHaveCount(0)
+  await shot(page, WHERE, 'place-add-found')
+  await page.getByRole('button', { name: 'Add it', exact: true }).click()
+  await expect(page.getByText('Not kept: this is a test.')).toBeVisible()
+  expect(sent).toEqual({ name: 'Specimen Lock and Dam', point: { lat: 30.772, lon: -39.668 } })
+  // The browser itself logs the refusal.
+  problems.length = 0
+
+  const mill = await placeCalled(page, 'Example Mill Ruins')
+  await name.fill('example mill')
+  await onMap.getByRole('button', { name: 'Example Mill Ruins In your places · Sampletown, ZZ' }).click()
+  await expect(page).toHaveURL(new RegExp(`/places/${mill.id}$`))
+  await expect(page.getByText('Example Mill Ruins is in your places already')).toBeVisible()
+})
+
 test('the owner settles a fact and a parking spot in place', async ({ page }) => {
   const place = await placeCalled(page, 'Example Mill Ruins')
   const sent: unknown[] = []

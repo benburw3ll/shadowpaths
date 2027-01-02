@@ -162,7 +162,7 @@ export function LocationSheet({ place, onClose }: SheetFor) {
   const here: MapPin[] = place.lat !== null && place.lon !== null && pin === null ? [{ id: place.id, kind: 'place', lat: place.lat, lon: place.lon, label: place.name, tag: place.tags[0]?.slug }] : []
   return (
     <SaveSheet place={place} onClose={onClose} title={copy.locationTitle} save={copy.locationSave} change={pin?.close ? changes.edit({ point: { lat: pin.lat, lon: pin.lon } }) : null}>
-      <PinDrop label={place.name} mapLabel={copy.locationMap} pin={pin} onPin={setPin} others={here} />
+      <PinDrop label={place.name} mapLabel={copy.locationMap} pin={pin} onPin={setPin} others={here} find={place.name} />
     </SaveSheet>
   )
 }

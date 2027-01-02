@@ -23,6 +23,44 @@ export type LookupMatch = z.infer<typeof LookupMatch>
 export const LookupAnswer = z.object({ matches: z.array(LookupMatch) })
 export type LookupAnswer = z.infer<typeof LookupAnswer>
 
+/** The fewest letters a search of the map is made for. */
+export const SUGGEST_FROM = 3
+
+/**
+ * The body of `POST /api/v1/start/suggest`: the words typed so far, sent when the typing pauses
+ * (docs/adr/0010).
+ */
+export const SuggestRequest = z.object({ text: z.string().trim().min(SUGGEST_FROM).max(200) })
+export type SuggestRequest = z.infer<typeof SuggestRequest>
+
+/** `place`: a thing with a name. `address`: a house on a street. `area`: a street, a town or a region. */
+export const SuggestionKind = z.enum(['place', 'address', 'area'])
+export type SuggestionKind = z.infer<typeof SuggestionKind>
+
+/** One real thing on the map that the typed words may mean. */
+export const Suggestion = z.object({
+  /** What tells two rows apart: the map's own id for it, or the address. */
+  id: z.string().min(1).max(220),
+  kind: SuggestionKind,
+  /** "Example Mill Ruins", or "1 Example Street". */
+  name: z.string().min(1).max(200),
+  /** Where that is, such as "Sampletown, ZZ". Empty when the map does not say. */
+  about: z.string().max(200),
+  lat: Lat,
+  lon: Lon,
+  /** The place in the owner's list that this already is. */
+  known: z.object({ id: Id, name: z.string() }).nullable(),
+})
+export type Suggestion = z.infer<typeof Suggestion>
+
+export const SuggestAnswer = z.object({ matches: z.array(Suggestion) })
+export type SuggestAnswer = z.infer<typeof SuggestAnswer>
+
+/** A suggestion as the one line a start point keeps: "1 Example Street, Sampletown, ZZ". */
+export function addressOf(found: Pick<Suggestion, 'name' | 'about'>): string {
+  return (found.about === '' ? found.name : `${found.name}, ${found.about}`).slice(0, 200)
+}
+
 /**
  * The body of `PUT /api/v1/start/home` and `POST /api/v1/start/points`, which answer with the
  * `StartPoint`. The device makes the id, so a write that is sent twice lands once.

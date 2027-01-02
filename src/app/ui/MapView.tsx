@@ -48,6 +48,11 @@ export interface MapViewProps {
   onDrop?: (point: LatLon, close: boolean) => void
   /** `card`: a panel in a longer page. `tall`: the map is what the screen is about. */
   size?: 'card' | 'tall'
+  /**
+   * A point the map goes to, close in: a place that was just found by name. Another object takes it
+   * there again. Where the map first opens is still up to its pins.
+   */
+  lookAt?: LatLon
 }
 
 /** What a map is drawn on when the app can't say. */
@@ -64,7 +69,7 @@ function ZoomButton({ icon: Icon, label, onClick }: { icon: typeof Plus; label: 
   )
 }
 
-export function MapView({ label, pins, onDrop, size = 'card' }: MapViewProps) {
+export function MapView({ label, pins, onDrop, size = 'card', lookAt }: MapViewProps) {
   const style = useQuery({ queryKey: ['start', 'map-style'], queryFn: () => api(MapStyleAnswer, '/start/map-style'), staleTime: Infinity })
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [look, setLook] = useState<'light' | 'dark'>('dark')
@@ -79,7 +84,7 @@ export function MapView({ label, pins, onDrop, size = 'card' }: MapViewProps) {
     <div role="group" aria-label={label} aria-busy={!settled && trouble !== 'cannot-draw'} className={clsx(look === 'light' && 'map-light', 'map well relative isolate w-full overflow-hidden rounded-card', size === 'tall' ? 'h-[clamp(20rem,54dvh,44rem)]' : 'h-80')}>
       {drawOn && trouble !== 'cannot-draw' && (
         <Suspense fallback={<span aria-hidden className="skeleton block size-full" />}>
-          <MapCanvas label={label} pins={pins} onDrop={onDrop} size={size} drawOn={drawOn} onReady={(ready, itsLook) => {
+          <MapCanvas label={label} pins={pins} onDrop={onDrop} size={size} lookAt={lookAt} drawOn={drawOn} onReady={(ready, itsLook) => {
               setMap(ready)
               setLook(itsLook)
             }} onSettled={setSettled} onNoStyle={() => setTrouble('no-style')} onCannotDraw={() => setTrouble('cannot-draw')} />

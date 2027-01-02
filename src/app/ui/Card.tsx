@@ -49,10 +49,10 @@ export function SectionTitle({ children, id, action }: { children: ReactNode; id
   )
 }
 
-/** Rows in one panel, with a hairline between them. Put `ListRow`s inside. */
-export function ListGroup({ children, label }: { children: ReactNode; label?: string }) {
+/** Rows in one panel, with a hairline between them. Put `ListRow`s inside. `inset`: the panel sits in a card. */
+export function ListGroup({ children, label, inset }: { children: ReactNode; label?: string; inset?: boolean }) {
   return (
-    <ul aria-label={label} className="glass m-0 flex list-none flex-col rounded-card p-0 [&>li+li]:border-t [&>li+li]:border-line">
+    <ul aria-label={label} className={clsx('m-0 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-line', inset ? 'glass-inner rounded-control' : 'glass rounded-card')}>
       {children}
     </ul>
   )

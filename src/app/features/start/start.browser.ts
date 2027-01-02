@@ -51,13 +51,13 @@ test.describe('on an empty database', () => {
     await shot(page, 'features/start', 'set-home')
   })
 
-  test('a typed address is looked up once for each press, and the answer chosen becomes Home with no map', async ({ page, freshUrl }) => {
+  test('a typed address is looked up exactly once for each press, and the answer chosen becomes Home with no map', async ({ page, freshUrl }) => {
     const asked = lookups(page)
     const mapped = counting(page, '/start/map-style')
     await page.goto(freshUrl)
     const address = page.getByRole('textbox', { name: 'Address' })
     await address.pressSequentially('400 Nowhere')
-    expect(asked.count, 'nothing is looked up while typing').toBe(0)
+    expect(asked.count, 'the exact lookup waits for the button').toBe(0)
     await page.getByRole('button', { name: 'Look up' }).click()
     await expect(page.getByText('No address like that was found.')).toBeVisible()
     expect(asked.count).toBe(1)
@@ -119,6 +119,29 @@ test.describe('on an empty database', () => {
 
 test.describe('the picker', () => {
   const match = { address: '1 Example Street, Sampletown', lat: 30.5, lon: -39.5 }
+
+  test('what the map has is listed while the address is typed, and the one picked needs no lookup', async ({ page, problems }) => {
+    const asked = lookups(page)
+    const searched = counting(page, '/start/suggest')
+    await page.goto('/settings/home')
+    const address = page.getByRole('textbox', { name: 'Address' })
+    const onMap = page.getByRole('list', { name: 'On the map' })
+    await address.pressSequentially('22', { delay: 30 })
+    await page.waitForTimeout(500)
+    expect(searched.count, 'two letters are not searched for').toBe(0)
+    await address.pressSequentially(' placeh', { delay: 30 })
+    await expect(onMap.getByRole('listitem')).toHaveCount(1)
+    // The typing paused once, so the map was asked once and not for every letter.
+    expect(searched.count).toBe(1)
+    await shot(page, 'features/start', 'move-home-suggest')
+    await onMap.getByRole('button', { name: '22 Placeholder Road Testbury' }).click()
+
+    await expect(page.getByRole('region', { name: 'Is this it?' })).toContainText('22 Placeholder Road')
+    await expect(page.locator('.map')).toHaveCount(0)
+    const sent = await sentHome(page, problems)
+    expect(sent).toMatchObject({ address_text: '22 Placeholder Road, Testbury', lat: 30.34, lon: -39.72 })
+    expect(asked.count).toBe(0)
+  })
 
   test('the map opens on a found address only when asked, and a pin moved far from it leaves it behind', async ({ page, problems }) => {
     await answer(page, 'POST', '/start/lookup', { matches: [match] })

@@ -114,7 +114,7 @@ export function PinSheet({ seed, onClose }: { seed: SeedPlace; onClose: () => vo
         </Button>
       }
     >
-      <PinDrop label={seed.name} mapLabel={copy.pinMap} pin={pin} onPin={setPin} />
+      <PinDrop label={seed.name} mapLabel={copy.pinMap} pin={pin} onPin={setPin} find={seed.name} />
       {save.isError && <Notice tone="stop">{save.error.message}</Notice>}
     </Sheet>
   )

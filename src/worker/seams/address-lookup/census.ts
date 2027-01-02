@@ -23,13 +23,14 @@ export function readable(address: string): string {
   return [...words, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
 }
 
-export function censusAddressLookup(call: typeof fetch = (input, init) => fetch(input, init)): AddressLookupSeam {
+/** `patienceMs` is how long an answer is waited for: less for a list shown while the owner types. */
+export function censusAddressLookup(call: typeof fetch = (input, init) => fetch(input, init), patienceMs = PATIENCE_MS): Pick<AddressLookupSeam, 'lookup'> {
   return {
     async lookup(text) {
       const query = new URLSearchParams({ address: text, benchmark: 'Public_AR_Current', format: 'json' })
       let body: unknown
       try {
-        const response = await call(`${ENDPOINT}?${query}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(PATIENCE_MS) })
+        const response = await call(`${ENDPOINT}?${query}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(patienceMs) })
         body = response.ok ? await response.json() : undefined
       } catch {
         // What went wrong can quote the request, and the request holds the address: say nothing of it.

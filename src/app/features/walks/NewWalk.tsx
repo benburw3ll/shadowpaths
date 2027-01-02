@@ -24,7 +24,8 @@ import { RatingSlabs } from './RatingSlabs.tsx'
 import { SaveTrouble } from './SaveTrouble.tsx'
 import { WherePicker } from './WherePicker.tsx'
 
-type Where = { known: WalkPlace; spot: string | null } | { fresh: NewWalkPlace }
+/** A new place may come from the map's search, with the words for where that is. */
+type Where = { known: WalkPlace; spot: string | null } | { fresh: NewWalkPlace; where?: string }
 
 /** The place with the spot that was named, or else the one it shows first. */
 const at = (place: WalkPlace, spot?: string | null): Where => ({ known: place, spot: place.spots.find((s) => s.id === spot)?.id ?? place.spots[0]?.id ?? null })
@@ -52,7 +53,7 @@ export function NewWalk() {
     const unread = linked !== null && !picked && isNoSignal(link.error)
     return (
       <Screen title={copy.whereTitle} back="/walks">
-        {unread ? <Failure error={link.error} onRetry={() => void link.refetch()} /> : <WherePicker chosen={chosen.data?.place ?? null} onPick={(place) => setPicked(at(place))} onNew={(fresh) => setPicked({ fresh })} />}
+        {unread ? <Failure error={link.error} onRetry={() => void link.refetch()} /> : <WherePicker chosen={chosen.data?.place ?? null} onPick={(place) => setPicked(at(place))} onNew={(fresh, where) => setPicked({ fresh, where })} />}
       </Screen>
     )
   }
@@ -97,7 +98,8 @@ function HowWasIt({ where, onWhere }: { where: Where; onWhere: (where: Where | '
     })
   }
 
-  const about = known ? (spot ? [uiCopy.parkingKinds[spot.kind], spot.walk_to_place_m === null ? null : copy.walkIn(distance(spot.walk_to_place_m))].filter(Boolean).join(', ') : copy.noSpot) : copy.newPlace
+  const foundAt = 'fresh' in where && where.fresh.at ? (where.where ? copy.newPlaceAt(where.where) : copy.newPlaceOnMap) : copy.newPlace
+  const about = known ? (spot ? [uiCopy.parkingKinds[spot.kind], spot.walk_to_place_m === null ? null : copy.walkIn(distance(spot.walk_to_place_m))].filter(Boolean).join(', ') : copy.noSpot) : foundAt
   return (
     <Screen title={copy.howTitle} back="/walks">
       <div className="flex items-center gap-4 px-1">
@@ -110,7 +112,7 @@ function HowWasIt({ where, onWhere }: { where: Where; onWhere: (where: Where | '
           {copy.notHere}
         </Button>
       </div>
-      {fresh && <NewPlacePin place={fresh} onPin={(point) => onWhere({ fresh: { ...fresh, at: point } })} />}
+      {fresh && <NewPlacePin place={fresh} onPin={(point) => onWhere({ fresh: { ...fresh, at: point }, where: 'fresh' in where ? where.where : undefined })} />}
       {save.error && rating && !save.isPending && <SaveTrouble error={save.error} onRetry={() => tap(rating)} />}
       <RatingSlabs tapped={rating} busy={save.isPending || save.isSuccess} onTap={tap} />
       <DayStepper label={copy.day} value={day} onChange={setDay} />
@@ -121,11 +123,16 @@ function HowWasIt({ where, onWhere }: { where: Where; onWhere: (where: Where | '
 /** A pin for a new place, if the owner wants one now. It can be added on the place later. */
 function NewPlacePin({ place, onPin }: { place: NewWalkPlace; onPin: (point: NewWalkPlace['at']) => void }) {
   const [open, setOpen] = useState(false)
-  const [near, setNear] = useState(false)
+  // A place found on the map comes with its point, and the map opens close in on it.
+  const [near, setNear] = useState(place.at !== null)
   // A tap from far out only brings the map nearer: it is not a pin yet.
-  const [tapped, setTapped] = useState<NewWalkPlace['at']>(null)
+  const [tapped, setTapped] = useState<NewWalkPlace['at']>(place.at)
   if (!open) {
-    return (
+    return place.at ? (
+      <Button kind="quiet" icon={MapPin} onClick={() => setOpen(true)}>
+        {copy.movePin}
+      </Button>
+    ) : (
       <Button icon={MapPin} size="large" wide onClick={() => setOpen(true)}>
         {copy.addPin}
       </Button>

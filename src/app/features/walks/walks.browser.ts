@@ -213,6 +213,32 @@ test('a thing on the map that is in the list already is that place, and is shown
   await expect(page.getByText('Pull-off, 460 ft walk in')).toBeVisible()
 })
 
+test('this device asks the search of the map itself, and the list still says what is in the places', async ({ page, baseURL }) => {
+  // As on the live app: the Worker says where the search is, and the page asks it (docs/adr/0011).
+  await answer(page, 'GET', '/start/map-search', { url: `${baseURL}/a-search-of-the-map`, near: { lat: 30.6, lon: -39.4 } })
+  const thing = (osm_type: string, osm_id: number, name: string, city: string, lat: number, lon: number) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { osm_type, osm_id, type: 'other', name, city, state: 'ZZ' } })
+  const asked: { url: URL; referer: string | undefined }[] = []
+  await page.route(
+    (url) => url.pathname === '/a-search-of-the-map',
+    (route) => {
+      asked.push({ url: new URL(route.request().url()), referer: route.request().headers().referer })
+      return route.fulfill({ json: { type: 'FeatureCollection', features: [thing('W', 9002, 'The Fixture Brickworks', 'Testbury', 30.2301, -39.3901), thing('N', 9011, 'Sample Overlook', 'Mockford', 30.61, -39.33)] } })
+    },
+  )
+  await page.goto('/walks/new')
+  const sent = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/start/suggest')
+  await page.getByRole('textbox', { name: 'Name of the place' }).fill('the fixture brickworks testbury')
+  const onMap = page.getByRole('list', { name: 'On the map' })
+  await expect(onMap.getByRole('listitem')).toHaveCount(2)
+  // The Worker was handed the two rows, and knew one of them as a place of the list.
+  await expect(onMap.getByRole('button', { name: 'The Fixture Brickworks In your places · Testbury, ZZ' })).toBeVisible()
+  await expect(onMap.getByRole('button', { name: 'Sample Overlook Mockford, ZZ' })).toBeVisible()
+  expect(asked).toHaveLength(1)
+  expect(Object.fromEntries(asked[0]!.url.searchParams)).toEqual({ q: 'the fixture brickworks testbury', limit: '6', lang: 'en', lat: '30.6', lon: '-39.4', zoom: '9' })
+  expect(asked[0]!.referer, 'the search is not told which page asked').toBeUndefined()
+  expect((await sent).postDataJSON()).toMatchObject({ text: 'the fixture brickworks testbury', on_map: [{ id: 'way/9002', map_ref: 'way/9002' }, { id: 'node/9011', name: 'Sample Overlook', lat: 30.61, lon: -39.33 }] })
+})
+
 test('with the map search down the name can still be typed and added', async ({ page, problems }) => {
   await answer(page, 'POST', '/start/suggest', { code: 'unavailable', message: 'The map search is not answering. Type the name, or drop a pin.' }, 503)
   await page.goto('/walks/new')

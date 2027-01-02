@@ -16,11 +16,13 @@ const TYPING_PATIENCE_MS = 4_000
 export function addressLookupSeam(env: Env): AddressLookupSeam {
   // Written out as well, so a build holds no way to the fakes.
   if (import.meta.env.DEV && !callsForReal(env, 'address')) return fakeAddressLookup()
-  const map = photonMapSearch({
-    settings: async () => {
-      const settings = await loadSettings(env.DB)
-      return { url: settings['map.search_url'], contact: settings['sources.contact'] }
-    },
-  })
-  return { lookup: censusAddressLookup().lookup, suggest: suggestFrom(map, censusAddressLookup(undefined, TYPING_PATIENCE_MS).lookup) }
+  const settings = async () => {
+    const all = await loadSettings(env.DB)
+    return { url: all['map.search_url'], contact: all['sources.contact'] }
+  }
+  return {
+    lookup: censusAddressLookup().lookup,
+    suggest: suggestFrom(photonMapSearch({ settings }), censusAddressLookup(undefined, TYPING_PATIENCE_MS).lookup),
+    searchUrl: async () => (await settings()).url,
+  }
 }

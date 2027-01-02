@@ -4,6 +4,10 @@
 //
 //   <MapMatches text={name} onPick={(found) => setPin({ lat: found.lat, lon: found.lon, close: true })} />
 //   <MapFinder start={place.name} onPick={...} />   // with a search box of its own
+//   <MapMatches text={address} addressesOnly onPick={...} />   // a start point: exact addresses only
+//
+// The words typed for a place go from this device to the map's search. A start point's address
+// never does (docs/adr/0011).
 import { House, type LucideIcon, MapPin, Signpost } from 'lucide-react'
 import { useState } from 'react'
 import type { Suggestion, SuggestionKind } from '../../../shared/contracts/start.ts'
@@ -26,11 +30,16 @@ export interface MapMatchesProps {
   inset?: boolean
   /** A few words over the list, where it is one of several. */
   title?: string
+  /**
+   * The box holds a start point's address: exact addresses are listed once the words read like
+   * one, and the map's search is never asked (docs/adr/0011).
+   */
+  addressesOnly?: boolean
 }
 
 /** The rows. It draws nothing until there is something to say. */
-export function MapMatches({ text, onPick, shown = [], none, inset, title }: MapMatchesProps) {
-  const { matches, answered, failed } = useSuggestions(text)
+export function MapMatches({ text, onPick, shown = [], none, inset, title, addressesOnly }: MapMatchesProps) {
+  const { matches, answered, failed } = useSuggestions(text, { addressesOnly })
   const rows = matches.filter((found) => !found.known || !shown.includes(found.known.id))
   return (
     <div aria-live="polite" className="flex flex-col gap-3 empty:hidden">

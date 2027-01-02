@@ -120,19 +120,24 @@ test.describe('on an empty database', () => {
 test.describe('the picker', () => {
   const match = { address: '1 Example Street, Sampletown', lat: 30.5, lon: -39.5 }
 
-  test('what the map has is listed while the address is typed, and the one picked needs no lookup', async ({ page, problems }) => {
+  test('an exact address is listed once a whole one is typed, and the one picked needs no lookup', async ({ page, problems }) => {
     const asked = lookups(page)
     const searched = counting(page, '/start/suggest')
+    const whereTheSearchIs = counting(page, '/start/map-search')
     await page.goto('/settings/home')
     const address = page.getByRole('textbox', { name: 'Address' })
     const onMap = page.getByRole('list', { name: 'On the map' })
-    await address.pressSequentially('22', { delay: 30 })
+    await address.pressSequentially('22 Placeholder Road', { delay: 30 })
     await page.waitForTimeout(500)
-    expect(searched.count, 'two letters are not searched for').toBe(0)
-    await address.pressSequentially(' placeh', { delay: 30 })
+    expect(searched.count, 'a street with no town is not an address yet').toBe(0)
+    const sentWords = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/start/suggest')
+    await address.pressSequentially(' Testbury', { delay: 30 })
     await expect(onMap.getByRole('listitem')).toHaveCount(1)
-    // The typing paused once, so the map was asked once and not for every letter.
+    // The typing paused once, so the lookup was asked once and not for every letter.
     expect(searched.count).toBe(1)
+    // A start point's address goes to the address lookup alone: this device asks no search of the map for it.
+    expect((await sentWords).postDataJSON()).toEqual({ text: '22 Placeholder Road Testbury', addresses_only: true })
+    expect(whereTheSearchIs.count).toBe(0)
     await shot(page, 'features/start', 'move-home-suggest')
     await onMap.getByRole('button', { name: '22 Placeholder Road Testbury' }).click()
 

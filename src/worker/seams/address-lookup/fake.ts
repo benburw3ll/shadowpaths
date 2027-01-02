@@ -1,7 +1,7 @@
 // The address lookup's fake, for tests and `pnpm dev`: a fixed table of the invented region.
 import type { LatLon } from '../../../shared/contracts/core.ts'
 import type { LookupMatch } from '../../../shared/contracts/start.ts'
-import { addressRow } from './suggest.ts'
+import { addressRow, suggestFrom } from './suggest.ts'
 import type { AddressLookupSeam, FoundOnMap } from './types.ts'
 
 /** Every address there is. Two towns have an Example Street, so typing only that has two answers. */
@@ -53,22 +53,37 @@ const words = (text: string) =>
 export function fakeAddressLookup(): FakeAddressLookup {
   const calls = { lookup: 0, suggest: 0 }
   const near: FakeAddressLookup['near'] = { last: null }
+  // An address is found by its whole words.
+  const exact = async (text: string) => {
+    if (text === FAKE_OUTAGE) throw new Error('the fake address lookup is down')
+    const typed = words(text)
+    return FAKE_ADDRESSES.filter(({ address }) => typed.every((word) => words(address).includes(word)))
+  }
+  // The map: every word typed starts a word of the row, so a name half typed finds it.
+  const suggest = suggestFrom(
+    {
+      async search(text, around) {
+        near.last = around
+        if (text === FAKE_OUTAGE) throw new Error('the fake map search is down')
+        const typed = words(text)
+        return [...FAKE_ON_MAP, ...FAKE_ADDRESSES.map(addressRow)].filter((row) => typed.every((word) => words(`${row.name} ${row.about}`).some((has) => has.startsWith(word))))
+      },
+    },
+    exact,
+  )
   return {
     calls,
     near,
-    async lookup(text) {
+    lookup(text) {
       calls.lookup++
-      if (text === FAKE_OUTAGE) throw new Error('the fake address lookup is down')
-      const typed = words(text)
-      return FAKE_ADDRESSES.filter(({ address }) => typed.every((word) => words(address).includes(word)))
+      return exact(text)
     },
-    // Every word typed starts a word of the row, so a name half typed finds it.
-    async suggest(text, around) {
+    // As the real one is put together: the exact addresses, then what the map has.
+    suggest(text, around, given) {
       calls.suggest++
-      near.last = around
-      if (text === FAKE_OUTAGE) throw new Error('the fake map search is down')
-      const typed = words(text)
-      return [...FAKE_ON_MAP, ...FAKE_ADDRESSES.map(addressRow)].filter((row) => typed.every((word) => words(`${row.name} ${row.about}`).some((has) => has.startsWith(word))))
+      return suggest(text, around, given)
     },
+    // No device asks a search itself here.
+    searchUrl: async () => null,
   }
 }

@@ -161,7 +161,8 @@ export interface PullRow {
 
 /**
  * How far a pull is, as `source_pulls.resume_at` keeps it: the last record written, and what was
- * written on which day. The free plan's limit is a day's, and a pull can be run twice in one.
+ * written on which day. The free plan's limit is a day's, and a pull can be run twice in one. A
+ * finished pull keeps the mark of its last day.
  */
 interface Mark {
   ref: string
@@ -174,9 +175,13 @@ function markOf(text: string | null): Mark | null {
   return ref === undefined ? null : { ref, day: day!, rows: Number(rows) }
 }
 
-/** The rows that pulls wrote on a day, the days being the database's own (UTC). */
+/**
+ * The rows that pulls wrote on a day, the days being the database's own (UTC). Every pull is asked,
+ * the finished ones too: one that began on an earlier day and ended on this one spent part of this
+ * day's rows, and its mark says how many.
+ */
 export async function writtenOn(db: Database, day: string): Promise<number> {
-  const { results } = await db.prepare(`SELECT resume_at, rows_written, started_at FROM source_pulls WHERE status <> 'done' OR started_at >= ?`).bind(day).all<Omit<PullRow, 'id'>>()
+  const { results } = await db.prepare('SELECT resume_at, rows_written, started_at FROM source_pulls').bind().all<Omit<PullRow, 'id'>>()
   return results.reduce((sum, row) => {
     if (row.started_at >= day) return sum + row.rows_written
     const mark = markOf(row.resume_at)
@@ -262,7 +267,8 @@ export async function runPull(db: Database, records: readonly SourceRecord[], pa
     last = record.source_ref
   }
   await flush()
-  await write([progress(status === 'done' ? { status, resume_at: null, finished_at: at } : { status, resume_at: markNow() })])
+  // A finished pull keeps its mark, for the count of its last day's rows (`writtenOn`).
+  await write([progress(status === 'done' ? { status, resume_at: markNow(), finished_at: at } : { status, resume_at: markNow() })])
   return { status, counts, close, rows_written: row.rows_written + spent, started_at: row.started_at }
 }
 

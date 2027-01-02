@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { answer, expect, shot, test } from '../../../../tests/browser/harness.ts'
 import type { SeedMatchesAnswer, SeedPlace, SeedPlacesAnswer, WalksWithoutPlaceAnswer } from '../../../shared/contracts/seed.ts'
 
@@ -35,6 +35,15 @@ const WALKS: WalksWithoutPlaceAnswer = {
     { id: id(30), memo: 'the walk along the old timber bridge', walked_on: null, rating: 'loved' },
     { id: id(31), memo: 'gravel road past the tall water tower, then back by the canal', walked_on: '2024-10-05', rating: null },
   ],
+}
+
+/** How far a pin's foot stands from a point of its map, in pixels. A pin that is not drawn is far. */
+async function pinFrom(map: Locator, name: string, point: { x: number; y: number }): Promise<number> {
+  const face = map.getByRole('button', { name, exact: true })
+  if ((await face.count()) !== 1) return Infinity
+  const [pin, frame] = await Promise.all([face.boundingBox(), map.boundingBox()])
+  if (!pin || !frame) return Infinity
+  return Math.hypot(pin.x + pin.width / 2 - frame.x - point.x, pin.y + pin.height - frame.y - point.y)
 }
 
 async function review(page: Page, walks = WALKS): Promise<void> {
@@ -86,12 +95,22 @@ test('the review, its match and its pin', async ({ page }) => {
   await page.getByRole('button', { name: 'Pin it' }).first().click()
   const pin = page.getByRole('dialog', { name: 'Where is Fixture Fire Lookout?' })
   await expect(pin.getByRole('button', { name: 'It is here' })).toBeDisabled()
+  // The map is searched for the place's own name as the sheet opens, and one tap takes what it has.
+  await expect(pin.getByRole('textbox', { name: 'Find it by name or address' })).toHaveValue('Fixture Fire Lookout')
+  const found = pin.getByRole('list', { name: 'On the map' }).getByRole('button', { name: 'Fixture Fire Lookout Exampleton, ZZ' })
+  await expect(found).toBeVisible()
+  await shot(page, WHERE, 'seed-pin-found')
+  await found.click()
+  await expect(pin.getByText('Got it. Tap again to move the pin.')).toBeVisible()
+  await expect(pin.getByRole('button', { name: 'It is here' })).toBeEnabled()
+  // The map has gone to it, close in: the pin stands in the middle.
   const map = pin.getByRole('group', { name: 'Map for dropping a pin' })
-  await expect(map).toHaveAttribute('aria-busy', 'false')
-  for (let taps = 0; taps < 6 && (await pin.getByText('Got it.').count()) === 0; taps++) {
-    await map.click({ position: { x: 120, y: 160 } })
-    await expect(map).toHaveAttribute('aria-busy', 'false')
-  }
+  const frame = (await map.boundingBox()) ?? { width: 0, height: 0 }
+  await expect.poll(() => pinFrom(map, 'Fixture Fire Lookout', { x: frame.width / 2, y: frame.height / 2 })).toBeLessThan(12)
+  // A tap on the map still moves it, and so near a single tap counts.
+  const tap = { x: 60, y: 300 }
+  await map.click({ position: tap })
+  await expect.poll(() => pinFrom(map, 'Fixture Fire Lookout', tap)).toBeLessThan(12)
   await expect(pin.getByRole('button', { name: 'It is here' })).toBeEnabled()
   await shot(page, WHERE, 'seed-pin')
 })

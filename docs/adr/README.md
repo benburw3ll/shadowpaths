@@ -13,5 +13,6 @@ Why Shadowpaths is built the way it is. One file per decision, numbered, never e
 | [0007](0007-asks-picks-and-presets.md) | An ask is dials and chips, and answers with three picks and a wildcard | Proposed |
 | [0008](0008-taste.md) | Taste is arithmetic over the cards, worked out each time it is read | Proposed |
 | [0009](0009-corrections-from-the-official-pages.md) | Corrections from the official pages: what ADRs 0004, 0005 and 0006 got wrong about the services they use | Proposed |
+| [0010](0010-finding-a-place-as-it-is-typed.md) | A place or an address is found as it is typed: the open map's search behind every box that asks where something is, the Census geocoder beside it, what is sent and when | Accepted |
 
 A decision still to write is an issue with the `adr` label. A call that only the owner can make is a `Decide:` draft on the Project, and each record names the drafts it waits on.

@@ -3,13 +3,15 @@
 //
 // No route here takes an address or a point in its path, and no error repeats one.
 import { Hono } from 'hono'
-import type { StartPoint } from '../../../shared/contracts/core.ts'
-import { LookupRequest, NewStartPoint, type LookupAnswer, type MapStyleAnswer, type StartPointsAnswer } from '../../../shared/contracts/start.ts'
+import type { LatLon, StartPoint } from '../../../shared/contracts/core.ts'
+import { LookupRequest, NewStartPoint, SuggestRequest, type LookupAnswer, type MapStyleAnswer, type StartPointsAnswer, type SuggestAnswer, type Suggestion } from '../../../shared/contracts/start.ts'
+import { findDuplicate } from '../../core/duplicates.ts'
+import { roundPoint } from '../../core/geo.ts'
 import { type Db, type RowOf, type Write, applyWrites, insertRow } from '../../core/writes.ts'
 import type { AppEnv } from '../../env.ts'
 import { readBody } from '../../lib/body.ts'
 import { conflict, unavailable } from '../../lib/errors.ts'
-import { addressLookupSeam } from '../../seams/address-lookup/index.ts'
+import { type FoundOnMap, addressLookupSeam } from '../../seams/address-lookup/index.ts'
 import { mapStyleSeam } from '../../seams/map-style/index.ts'
 
 export const routes = new Hono<AppEnv>()
@@ -40,6 +42,45 @@ routes.post('/lookup', async (c) => {
   } catch {
     throw unavailable('The address lookup is not answering. Try again in a minute, or drop a pin.')
   }
+})
+
+/** How much of Home the search is told, to prefer what is near: one decimal is about ten kilometres. */
+const NEAR_DECIMALS = 1
+
+/** Where the search is told to prefer answers around: near Home, and never Home's own point. */
+export async function roughlyHome(db: Db): Promise<LatLon | null> {
+  const home = await db.prepare("SELECT lat, lon FROM start_points WHERE kind = 'home' AND active = 1").first<LatLon>()
+  return home && roundPoint(home, NEAR_DECIMALS)
+}
+
+/** The place of the owner's list that a thing on the map already is. An address is never one. */
+async function knownAs(db: Db, found: FoundOnMap): Promise<Suggestion['known']> {
+  if (found.kind === 'address') return null
+  const refs = found.map_ref === null ? [] : [{ source: 'osm', source_ref: found.map_ref }]
+  const match = await findDuplicate(db, { name: found.name, lat: found.lat, lon: found.lon, refs })
+  return match && { id: match.place.id, name: match.place.name }
+}
+
+/**
+ * The real things on the map that the words typed so far may mean, asked as the typing pauses
+ * (docs/adr/0010). Nothing is kept or logged, and the search is told only roughly where Home is.
+ */
+routes.post('/suggest', async (c) => {
+  const { text } = await readBody(c, SuggestRequest)
+  const near = await roughlyHome(c.env.DB)
+  let found: FoundOnMap[]
+  try {
+    found = await addressLookupSeam(c.env).suggest(text, near)
+  } catch {
+    throw unavailable('The map search is not answering. Type the name, or drop a pin.')
+  }
+  const matches = await Promise.all(
+    found.map(async (row) => {
+      const { map_ref: _ref, ...shown } = row
+      return { ...shown, known: await knownAs(c.env.DB, row) }
+    }),
+  )
+  return c.json({ matches } satisfies SuggestAnswer)
 })
 
 /** Sets Home, or moves it: the new row goes in and the old one is turned off, together. */

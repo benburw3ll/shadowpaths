@@ -170,6 +170,59 @@ test('somewhere new is a name, and a pin when the owner wants one', async ({ pag
   expect((await page.request.get(`/api/v1/walks/places/${place!.id}`)).status()).toBe(404)
 })
 
+test('a place picked from what the map has comes with its name and its point', async ({ page }) => {
+  await page.goto('/walks/new')
+  const box = page.getByRole('textbox', { name: 'Name of the place' })
+  const onMap = page.getByRole('list', { name: 'On the map' })
+  // Typed the way a person does: some of the name, and the town.
+  await box.fill('the placeholder landing mock')
+  await expect(onMap.getByRole('listitem')).toHaveCount(1)
+  await expect(onMap.getByRole('button', { name: 'The Placeholder Landing Mockford, ZZ' })).toBeVisible()
+  await shot(page, 'features/walks', 'log-on-the-map')
+  await onMap.getByRole('button', { name: /The Placeholder Landing/ }).click()
+
+  await expect(page.getByRole('heading', { name: 'The Placeholder Landing' })).toBeVisible()
+  await expect(page.getByText('New to your places · Mockford, ZZ')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Loved it' })).toBeInViewport({ ratio: 1 })
+  await shot(page, 'features/walks', 'log-found-place')
+  await page.getByRole('button', { name: 'Move its pin' }).click()
+  await expect(page.getByText('Pinned. Tap again to move it.')).toBeVisible()
+  await expect(page.locator('[data-pin=place]')).toBeVisible()
+  await page.getByRole('button', { name: 'Loved it' }).click()
+  await expect(page.getByText('Walk saved')).toBeVisible()
+  const { place } = await readBack(page, loggedId(page))
+  expect(place).toMatchObject({ name: 'The Placeholder Landing', state: 'candidate', lat: 30.633, lon: -39.327 })
+  await undo(page)
+  expect((await page.request.get(`/api/v1/walks/places/${place!.id}`)).status()).toBe(404)
+})
+
+test('a thing on the map that is in the list already is that place, and is shown once', async ({ page }) => {
+  await page.goto('/walks/new')
+  const box = page.getByRole('textbox', { name: 'Name of the place' })
+  const onMap = page.getByRole('list', { name: 'On the map' })
+  // By its name alone the list has it, so the map's row for it is left out.
+  await box.fill('example mill')
+  await expect(page.getByRole('list', { name: 'Places by that name' }).getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Somewhere new/ })).toBeVisible()
+  await expect(onMap).toHaveCount(0)
+  // With the town typed too no name in the list holds every word, and the map knows which place it is.
+  await box.fill('example mill sampletown')
+  await expect(onMap.getByRole('button', { name: 'Example Mill Ruins In your places · Sampletown, ZZ' })).toBeVisible()
+  await onMap.getByRole('button', { name: /Example Mill Ruins/ }).click()
+  await expect(page.getByRole('heading', { name: 'Example Mill Ruins' })).toBeVisible()
+  await expect(page.getByText('Pull-off, 460 ft walk in')).toBeVisible()
+})
+
+test('with the map search down the name can still be typed and added', async ({ page, problems }) => {
+  await answer(page, 'POST', '/start/suggest', { code: 'unavailable', message: 'The map search is not answering. Type the name, or drop a pin.' }, 503)
+  await page.goto('/walks/new')
+  await page.getByRole('textbox', { name: 'Name of the place' }).fill('Sample Weir')
+  await expect(page.getByText('The map search is not answering.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Somewhere new: Sample Weir' })).toBeVisible()
+  // The browser itself logs the refusal.
+  problems.length = 0
+})
+
 test('a card says what it did to the place, and never again can be taken back', async ({ page }) => {
   await page.goto(`/walks/new?place=${MILL}`)
   await page.getByRole('button', { name: 'Never again' }).click()

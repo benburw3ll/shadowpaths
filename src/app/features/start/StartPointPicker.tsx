@@ -4,13 +4,14 @@
 //   const add = useAddStartPoint()
 //   <StartPointPicker confirm="Start from here" busy={add.isPending} error={add.error} onPick={(p) => add.mutate(p)} />
 //
-// Nothing is looked up while the owner types, and a pin calls no lookup at all. An address that was
-// found is confirmed by its words, with no map: a map of it would tell the tile service where Home
-// is (docs/adr/0005, decision 9). It opens there only when the owner asks to move the pin.
+// What the map has by the words typed so far is listed under the box (docs/adr/0010), and a pin
+// calls no lookup at all. An address that was found is confirmed by its words, with no map: a map
+// of it would tell the tile service where Home is (docs/adr/0005, decision 9). It opens there only
+// when the owner asks to move the pin.
 import { Check, House, MapPin, Pencil, Search } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import type { LatLon } from '../../../shared/contracts/core.ts'
-import type { LookupMatch, NewStartPoint } from '../../../shared/contracts/start.ts'
+import { type LookupMatch, type NewStartPoint, addressOf } from '../../../shared/contracts/start.ts'
 import { newId } from '../../../shared/ids.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Card, ListGroup, ListRow, Notice } from '../../ui/Card.tsx'
@@ -18,6 +19,7 @@ import { Field } from '../../ui/Field.tsx'
 import { MapView } from '../../ui/MapView.tsx'
 import { copy } from './copy.ts'
 import { useLookup } from './data.ts'
+import { MapMatches } from './OnTheMap.tsx'
 
 export interface StartPointPickerProps {
   /** The words on the button that saves, such as "Set Home here". */
@@ -74,6 +76,9 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
     onStep?.(next.at)
   }
   const choose = (match: LookupMatch) => {
+    // An answer still on its way would take the place of the one chosen.
+    lookup.reset()
+    setWrong(undefined)
     setName(streetOf(match.address))
     setStep({ at: 'confirm', match, id: newId() })
   }
@@ -121,6 +126,7 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
               autoComplete="street-address"
               enterKeyHint="search"
             />
+            <MapMatches text={address} inset onPick={(found) => choose({ address: addressOf(found), lat: found.lat, lon: found.lon })} />
             <Button type="submit" kind="primary" size="large" wide icon={Search} busy={lookup.isPending}>
               {copy.lookUp}
             </Button>

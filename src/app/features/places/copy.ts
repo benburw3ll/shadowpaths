@@ -6,6 +6,8 @@ const count = (n: number) => n.toLocaleString('en-US')
 
 export const copy = {
   title: 'Places',
+  findOnMap: 'Find it by name or address',
+  inListAlready: (name: string) => `${name} is in your places already`,
 
   // The list
   search: 'Search places by name',
@@ -114,6 +116,7 @@ export const copy = {
   added: 'Added. It still needs what is listed here.',
   name: 'Name',
   namePlaceholder: 'What you call it',
+  nameHint: 'Pick it from the list as you type, and its pin is set for you.',
 
   // Changing one
   save: 'Save',

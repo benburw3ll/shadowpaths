@@ -1,14 +1,15 @@
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDatabase, env, rowsOf } from '../../../../tests/worker/db.ts'
+import { placeId } from '../../../../fixtures/sample-county/index.ts'
+import { emptyDatabase, env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { StartPoint } from '../../../shared/contracts/core.ts'
-import { LookupAnswer, MapStyleAnswer, type NewStartPoint, StartPointsAnswer } from '../../../shared/contracts/start.ts'
+import { LookupAnswer, MapStyleAnswer, type NewStartPoint, StartPointsAnswer, SuggestAnswer } from '../../../shared/contracts/start.ts'
 import { newId } from '../../../shared/ids.ts'
 import { handleError } from '../../lib/errors.ts'
 import { FAKE_OUTAGE } from '../../seams/address-lookup/fake.ts'
 import { fakeMapStyle } from '../../seams/map-style/fake.ts'
 import { settingMapStyle } from '../../seams/map-style/openfreemap.ts'
-import { routes } from './routes.ts'
+import { roughlyHome, routes } from './routes.ts'
 
 const app = new Hono().route('/', routes).onError(handleError)
 const send = (method: string, path: string, body?: unknown, bindings: object = env) =>
@@ -68,6 +69,36 @@ describe('the map style', () => {
   })
 })
 
+describe('the search of the map', () => {
+  const suggest = async (text: string) => SuggestAnswer.parse(await (await send('POST', '/suggest', { text })).json()).matches
+
+  it('answers with what the words typed so far may mean, and says which are in the list already', async () => {
+    await loadSample({ home: true })
+    // The same record of the open map, and one known only by its name and where it is.
+    expect(await suggest('exam mil')).toEqual([
+      { id: 'fixture-1', kind: 'place', name: 'Example Mill Ruins', about: 'Sampletown, ZZ', lat: 30.563, lon: -39.412, known: { id: placeId('Example Mill Ruins'), name: 'Example Mill Ruins' } },
+    ])
+    expect((await suggest('the fixture brick'))[0]).toMatchObject({ id: 'way/9002', name: 'The Fixture Brickworks', known: { id: placeId('Fixture Brickworks'), name: 'Fixture Brickworks' } })
+    // On the map, and in no list: a place, a street and an address.
+    expect((await suggest('placeholder')).map((found) => [found.kind, found.name, found.known])).toEqual([
+      ['place', 'The Placeholder Landing', null],
+      ['place', 'Placeholder Weir', null],
+      ['area', 'Placeholder Road', null],
+      ['address', '22 Placeholder Road', null],
+    ])
+    expect(await suggest('nowhere at all')).toEqual([])
+    expect((await send('POST', '/suggest', { text: 'ex' })).status, 'two letters are not a search').toBe(400)
+  })
+
+  it('is told only roughly where Home is, and nowhere when there is none', async () => {
+    expect(await roughlyHome(env.DB)).toBeNull()
+    await send('PUT', '/home', point({ lat: 30.5678, lon: -39.4321 }))
+    expect(await roughlyHome(env.DB)).toEqual({ lat: 30.6, lon: -39.4 })
+    await send('POST', '/points', point({ label: 'The cabin', lat: 30.78, lon: -39.12 }))
+    expect(await roughlyHome(env.DB), 'another start point is not Home').toEqual({ lat: 30.6, lon: -39.4 })
+  })
+})
+
 describe('a start point stays private', () => {
   it('is in no address, no log line and no error message', async () => {
     const lines: string[] = []
@@ -76,6 +107,8 @@ describe('a start point stays private', () => {
     const answers: Response[] = [
       await send('POST', '/lookup', { address: FAKE_OUTAGE }),
       await send('POST', '/lookup', { address: '1 Example Street '.repeat(20) }),
+      await send('POST', '/suggest', { text: FAKE_OUTAGE }),
+      await send('POST', '/suggest', { text: '1 Example Street '.repeat(20) }),
       await send('PUT', '/home', { ...secret, lat: '30.5 north' }),
       await send('PUT', '/home', { ...secret, id: '1 Example Street' }),
       await send('POST', '/points', { ...secret, lon: -3950 }), // box:allow
@@ -92,6 +125,7 @@ describe('a start point stays private', () => {
     const said = [...lines, ...(await Promise.all(answers.map((answer) => answer.text())))].join('\n').replace(/\d+:\d+:\d+\.\d+Z/g, '')
     expect(lines, 'the unforeseen fault is logged, by its kind alone').toHaveLength(1)
     expect(said).toContain('The address lookup is not answering')
+    expect(said).toContain('The map search is not answering')
     expect(said).not.toMatch(/example street|sampletown|30\.5|39\.5/i)
     for (const { path } of routes.routes) expect(path, 'no route takes a value in its path').not.toContain(':')
   })

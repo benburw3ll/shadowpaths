@@ -15,8 +15,10 @@ setWorkerUrl(workerUrl)
 const CLOSE_ZOOM = 13
 /** A tap from further out brings the map this much nearer, so a thumb alone gets there. */
 const NEARER_BY = 4
+/** How close the map goes to a point that was found by name: a tap there means one spot. */
+const FOUND_ZOOM = 15
 
-export interface MapCanvasProps extends Pick<MapViewProps, 'label' | 'pins' | 'onDrop' | 'size'> {
+export interface MapCanvasProps extends Pick<MapViewProps, 'label' | 'pins' | 'onDrop' | 'size' | 'lookAt'> {
   drawOn: MapStyleAnswer
   /** The map as it can be steered, once it is drawn. */
   onReady: (map: MapLibreMap, look: 'light' | 'dark') => void
@@ -51,7 +53,7 @@ function around(pins: readonly MapPin[]): [number, number, number, number] | und
 // Room for a pin's own height, and for the bubble above it.
 const FIT = { padding: { top: 104, bottom: 48, left: 56, right: 72 }, maxZoom: 15 }
 
-export function MapCanvas({ label, pins, onDrop, size, drawOn, onReady, onSettled, onNoStyle, onCannotDraw }: MapCanvasProps) {
+export function MapCanvas({ label, pins, onDrop, size, lookAt, drawOn, onReady, onSettled, onNoStyle, onCannotDraw }: MapCanvasProps) {
   const holder = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [pressed, setPressed] = useState<string | null>()
@@ -130,6 +132,12 @@ export function MapCanvas({ label, pins, onDrop, size, drawOn, onReady, onSettle
   useEffect(() => {
     if (map) fit(map)
   }, [map, which])
+
+  // A point found by name: the map goes there, even while a pin is being dropped. It goes at once:
+  // a tap on the way would land too far out to count, and the way there is tiles nobody looks at.
+  useEffect(() => {
+    if (map && lookAt) map.jumpTo({ center: [lookAt.lon, lookAt.lat], zoom: Math.max(map.getZoom(), FOUND_ZOOM) })
+  }, [map, lookAt])
 
   const drop = useEffectEvent((on: MapLibreMap, at: LngLat) => {
     const zoom = on.getZoom()

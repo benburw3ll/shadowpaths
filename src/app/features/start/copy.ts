@@ -15,7 +15,7 @@ export const copy = {
 
   // The picker
   address: 'Address',
-  addressHint: 'Looked up once, by the U.S. Census Bureau, when you press the button.',
+  addressHint: 'Pick it from the list as you type, or press Look up.',
   addressExample: 'Street and town',
   lookUp: 'Look up',
   or: 'or',
@@ -37,6 +37,11 @@ export const copy = {
   mapLabel: 'Map for choosing a point',
   droppedPin: 'Dropped pin',
   callIt: 'What to call it',
+
+  // The list of what the map has, under a box that is typed in
+  onTheMap: 'On the map',
+  inYourPlaces: (where: string) => (where === '' ? 'In your places' : `In your places · ${where}`),
+  noneOnMap: 'The map has nothing by that name. Try other words, or its address.',
 
   // The section on Settings
   pinned: 'A pin on the map',

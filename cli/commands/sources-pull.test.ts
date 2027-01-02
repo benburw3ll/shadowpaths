@@ -21,6 +21,7 @@ import { fakeIo } from '../lib/fake-io.ts'
 import { runnerFor } from '../lib/run.ts'
 import { DEFAULT_KINDS } from '../sources/kinds.ts'
 import { KnownPlaces } from '../sources/known.ts'
+import { writtenOn } from '../sources/pull.ts'
 import { command as migrate } from './db-migrate-local.ts'
 import { command as pull } from './sources-pull.ts'
 
@@ -332,13 +333,41 @@ describe('the day limit', () => {
     await withDb((db) => db.writeAll([{ sql: `UPDATE source_pulls SET started_at = ?, resume_at = replace(resume_at, substr(?, 1, 10), '2026-12-01')`, params: [EARLIER, new Date().toISOString()] } satisfies Write]))
     await set('sources.rows_per_day', 5000)
     expect(await run('osm', 'zz')).toContain('Done.')
-    expect(await rows('SELECT status, resume_at FROM source_pulls')).toEqual([{ status: 'done', resume_at: null }])
+    // Finished, and its mark still says what it wrote today.
+    const [done] = await rows<{ status: string; resume_at: string }>('SELECT status, resume_at FROM source_pulls')
+    expect(done!.status).toBe('done')
+    expect(done!.resume_at).toMatch(new RegExp(`^(node|way)/-\\d+ ${new Date().toISOString().slice(0, 10)} \\d+$`))
     // Every record was written once, and nothing the first run did was done again. The mill, which the
     // first run wrote, has two records on the map, and so two rows for each fact.
     const written = await rows<{ name: string; fact: string; n: number }>("SELECT p.name, c.fact, count(*) AS n FROM checks c JOIN places p ON p.id = c.place_id WHERE c.fact IN ('access', 'dogs', 'walk-m', 'isolated') GROUP BY p.id, c.fact")
     expect(written).toHaveLength(3 * 4)
     for (const { name, fact, n } of written) expect([name, fact, n]).toEqual([name, fact, name === 'Example Mill Ruins' ? 2 : 1])
     expect(await rows('SELECT 1 FROM places')).toHaveLength(3)
+  })
+
+  it('counts what a pull wrote on the day it finished, when it began on an earlier day', TIME, async () => {
+    // The open map's pull began on an earlier day and was stopped there.
+    await set('sources.rows_per_day', 300)
+    expect(await run('osm', 'zz')).toContain('Stopped for the day')
+    const today = new Date().toISOString().slice(0, 10)
+    await withDb((db) => db.writeAll([{ sql: `UPDATE source_pulls SET started_at = ?, resume_at = replace(resume_at, ?, '2026-12-01')`, params: [EARLIER, today] } satisfies Write]))
+    const written = async () => (await rows<{ rows_written: number }>("SELECT rows_written FROM source_pulls WHERE source = 'osm'"))[0]!.rows_written
+    const earlier = await written()
+    expect(await withDb((db) => writtenOn(db, today))).toBe(0)
+
+    // Today it finishes, and what it wrote today is spent.
+    await set('sources.rows_per_day', 5000)
+    expect(await run('osm', 'zz')).toContain('Done.')
+    const spent = (await written()) - earlier
+    expect(spent).toBeGreaterThan(50)
+    const counted = await withDb((db) => writtenOn(db, today))
+    expect(counted).toBeGreaterThan(spent - 10)
+    expect(counted).toBeLessThanOrEqual(spent)
+
+    // So a limit with no room left for a place stops the next source that day, before it writes a row.
+    await set('sources.rows_per_day', spent + 50)
+    expect(await run('nrhp', 'zz')).toContain('used up')
+    expect(await rows("SELECT 1 FROM source_pulls WHERE source = 'nrhp'")).toEqual([])
   })
 })
 

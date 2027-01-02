@@ -4,7 +4,7 @@
 // An address and a point travel in a body, never in a path: a start point is never in a web
 // address, a log line or an error message (docs/adr/0002).
 import { z } from 'zod'
-import { Id, Lat, Lon, StartPoint } from './core.ts'
+import { Id, Lat, LatLon, Lon, StartPoint } from './core.ts'
 
 const AddressText = z.string().trim().min(3).max(200)
 
@@ -26,19 +26,12 @@ export type LookupAnswer = z.infer<typeof LookupAnswer>
 /** The fewest letters a search of the map is made for. */
 export const SUGGEST_FROM = 3
 
-/**
- * The body of `POST /api/v1/start/suggest`: the words typed so far, sent when the typing pauses
- * (docs/adr/0010).
- */
-export const SuggestRequest = z.object({ text: z.string().trim().min(SUGGEST_FROM).max(200) })
-export type SuggestRequest = z.infer<typeof SuggestRequest>
-
 /** `place`: a thing with a name. `address`: a house on a street. `area`: a street, a town or a region. */
 export const SuggestionKind = z.enum(['place', 'address', 'area'])
 export type SuggestionKind = z.infer<typeof SuggestionKind>
 
-/** One real thing on the map that the typed words may mean. */
-export const Suggestion = z.object({
+/** One real thing the map's search found, before the owner's list is asked whether it holds it. */
+export const FoundOnMap = z.object({
   /** What tells two rows apart: the map's own id for it, or the address. */
   id: z.string().min(1).max(220),
   kind: SuggestionKind,
@@ -48,6 +41,29 @@ export const Suggestion = z.object({
   about: z.string().max(200),
   lat: Lat,
   lon: Lon,
+  /** The open map's own id for it, as a pull stores it (`way/2`). Null for an address. */
+  map_ref: z.string().min(1).max(80).nullable(),
+})
+export type FoundOnMap = z.infer<typeof FoundOnMap>
+
+/** The most rows one list holds. */
+export const SUGGEST_AT_MOST = 8
+
+/**
+ * The body of `POST /api/v1/start/suggest`: the words typed so far, sent when the typing pauses
+ * (docs/adr/0010), and what the device's own search of the map found for them (docs/adr/0011).
+ */
+export const SuggestRequest = z.object({
+  text: z.string().trim().min(SUGGEST_FROM).max(200),
+  /** What the map's search answered the device. Left out, the Worker asks the map itself. */
+  on_map: z.array(FoundOnMap).max(SUGGEST_AT_MOST).optional(),
+  /** The words are a start point's address: only the address lookup is asked, and the map's search never. */
+  addresses_only: z.boolean().optional(),
+})
+export type SuggestRequest = z.infer<typeof SuggestRequest>
+
+/** One real thing on the map that the typed words may mean. */
+export const Suggestion = FoundOnMap.omit({ map_ref: true }).extend({
   /** The place in the owner's list that this already is. */
   known: z.object({ id: Id, name: z.string() }).nullable(),
 })
@@ -55,6 +71,14 @@ export type Suggestion = z.infer<typeof Suggestion>
 
 export const SuggestAnswer = z.object({ matches: z.array(Suggestion) })
 export type SuggestAnswer = z.infer<typeof SuggestAnswer>
+
+/**
+ * `GET /api/v1/start/map-search`: where the device asks the map's search itself, and the rough
+ * point to prefer answers around (Home rounded, never Home). With no `url` the device asks the
+ * Worker, as it does in tests and `pnpm dev`.
+ */
+export const MapSearchAnswer = z.object({ url: z.url().nullable(), near: LatLon.nullable() })
+export type MapSearchAnswer = z.infer<typeof MapSearchAnswer>
 
 /** A suggestion as the one line a start point keeps: "1 Example Street, Sampletown, ZZ". */
 export function addressOf(found: Pick<Suggestion, 'name' | 'about'>): string {

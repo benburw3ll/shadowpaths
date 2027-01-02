@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { env } from '../../../../tests/worker/db.ts'
 import { censusAddressLookup, readable } from './census.ts'
 import { FAKE_OUTAGE, fakeAddressLookup } from './fake.ts'
@@ -151,6 +151,53 @@ describe('what is offered while typing', () => {
     await expect(suggestFrom({ search: down }, async () => [exact])('example mill', null)).rejects.toThrow('the map search did not answer')
   })
 
+  it('takes what the device found on the map, and does not ask the map again', async () => {
+    let asked = 0
+    const suggest = suggestFrom(
+      {
+        search: async () => {
+          asked++
+          throw new Error('turned away')
+        },
+      },
+      async () => [exact],
+    )
+    // The exact address goes in front of the device's rows, and the house it names is left out.
+    expect(await suggest('1 Example St Sampletown ZZ', null, { onMap: [mill, door] })).toEqual([addressRow(exact), mill])
+    expect(await suggest('example mill', null, { onMap: [mill] })).toEqual([mill])
+    expect(await suggest('nothing by that name', null, { onMap: [] }), 'the device found nothing: that is an answer').toEqual([])
+    expect(asked).toBe(0)
+  })
+
+  it("lists only exact addresses for a start point, and never asks the map for one", async () => {
+    let asked = 0
+    const map = {
+      search: async () => {
+        asked++
+        return [mill]
+      },
+    }
+    const suggest = suggestFrom(map, async () => [exact])
+    expect(await suggest('1 Example St Sampletown ZZ', null, { addressesOnly: true })).toEqual([addressRow(exact)])
+    expect(await suggest('example mill ruins', null, { addressesOnly: true }), 'a name is not an address').toEqual([])
+    // With the lookup down the list is empty, and Look up is where it says so.
+    const down = suggestFrom(map, async () => {
+      throw new Error('down')
+    })
+    expect(await down('1 Example St Sampletown ZZ', null, { addressesOnly: true })).toEqual([])
+    expect(asked).toBe(0)
+  })
+
+  it('logs the status alone when the search turns the Worker away', async () => {
+    const lines: string[] = []
+    const log = vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line))
+    await expect(photonMapSearch({ settings, call: async () => new Response('Too many: example mill', { status: 429 }) }).search('example mill', null)).rejects.toThrow()
+    log.mockRestore()
+    expect(lines).toHaveLength(1)
+    expect(JSON.parse(lines[0]!)).toMatchObject({ event: 'map_search_no_answer', status: 429 })
+    expect(lines[0]).not.toContain('example')
+  })
+
   it('has a fake that finds a name half typed, an address, nothing, and an outage', async () => {
     const fake = fakeAddressLookup()
     expect((await fake.suggest('exam mil', { lat: 30.5, lon: -39.5 })).map((found) => found.name)).toEqual(['Example Mill Ruins'])
@@ -160,5 +207,10 @@ describe('what is offered while typing', () => {
     await expect(fake.suggest(FAKE_OUTAGE, null)).rejects.toThrow()
     expect(fake.calls.suggest).toBe(4)
     expect((await addressLookupSeam(env).suggest('placeholder land', null)).map((found) => found.name)).toEqual(['The Placeholder Landing'])
+    // As the real one does: only a whole address for a start point, and no device is sent to a search.
+    expect((await fake.suggest('22 placeholder road testbury', null, { addressesOnly: true })).map((found) => found.name)).toEqual(['22 Placeholder Road'])
+    expect(await fake.suggest('placeholder', null, { addressesOnly: true })).toEqual([])
+    expect(await fake.suggest(FAKE_OUTAGE, null, { onMap: [] })).toEqual([])
+    expect(await addressLookupSeam(env).searchUrl()).toBeNull()
   })
 })

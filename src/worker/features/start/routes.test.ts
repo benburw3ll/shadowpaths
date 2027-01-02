@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { placeId } from '../../../../fixtures/sample-county/index.ts'
 import { emptyDatabase, env, loadSample, rowsOf } from '../../../../tests/worker/db.ts'
 import { StartPoint } from '../../../shared/contracts/core.ts'
-import { LookupAnswer, MapStyleAnswer, type NewStartPoint, StartPointsAnswer, SuggestAnswer } from '../../../shared/contracts/start.ts'
+import { LookupAnswer, MapSearchAnswer, MapStyleAnswer, type NewStartPoint, StartPointsAnswer, SuggestAnswer } from '../../../shared/contracts/start.ts'
 import { newId } from '../../../shared/ids.ts'
 import { handleError } from '../../lib/errors.ts'
 import { FAKE_OUTAGE } from '../../seams/address-lookup/fake.ts'
@@ -88,6 +88,37 @@ describe('the search of the map', () => {
     ])
     expect(await suggest('nowhere at all')).toEqual([])
     expect((await send('POST', '/suggest', { text: 'ex' })).status, 'two letters are not a search').toBe(400)
+  })
+
+  it('takes what the device found on the map, says which are in the list, and asks no map itself', async () => {
+    await loadSample({ home: true })
+    const onMap = [
+      { id: 'way/9002', kind: 'place', name: 'The Fixture Brickworks', about: 'Testbury, ZZ', lat: 30.2301, lon: -39.3901, map_ref: 'way/9002' },
+      { id: 'node/9011', kind: 'place', name: 'Sample Overlook', about: 'Mockford, ZZ', lat: 30.61, lon: -39.33, map_ref: 'node/9011' },
+    ]
+    // The fake's map is down for these words: had the Worker asked it, this would be a 503.
+    const answered = await send('POST', '/suggest', { text: FAKE_OUTAGE, on_map: onMap })
+    expect(answered.status).toBe(200)
+    expect(SuggestAnswer.parse(await answered.json()).matches).toEqual([
+      { id: 'way/9002', kind: 'place', name: 'The Fixture Brickworks', about: 'Testbury, ZZ', lat: 30.2301, lon: -39.3901, known: { id: placeId('Fixture Brickworks'), name: 'Fixture Brickworks' } },
+      { id: 'node/9011', kind: 'place', name: 'Sample Overlook', about: 'Mockford, ZZ', lat: 30.61, lon: -39.33, known: null },
+    ])
+    expect((await send('POST', '/suggest', { text: 'sample overlook', on_map: [{ ...onMap[1], lat: 'north' }] })).status, 'a row that is not a row is refused').toBe(400)
+    expect((await send('POST', '/suggest', { text: 'sample overlook', on_map: Array.from({ length: 9 }, () => onMap[1]) })).status, 'and so is a long list').toBe(400)
+  })
+
+  it("lists only exact addresses for a start point's box", async () => {
+    const only = async (text: string) => SuggestAnswer.parse(await (await send('POST', '/suggest', { text, addresses_only: true })).json()).matches
+    expect(await only('22 Placeholder Road Testbury')).toEqual([{ id: 'address:22 Placeholder Road, Testbury', kind: 'address', name: '22 Placeholder Road', about: 'Testbury', lat: 30.34, lon: -39.72, known: null }])
+    expect(await only('placeholder'), 'the map is not asked for it').toEqual([])
+    expect(await only(FAKE_OUTAGE), 'and nothing is said when there is nothing to ask').toEqual([])
+  })
+
+  it('tells the device where the search is only when it is the real one, and roughly where Home is', async () => {
+    const where = async () => MapSearchAnswer.parse(await (await send('GET', '/map-search')).json())
+    expect(await where()).toEqual({ url: null, near: null })
+    await send('PUT', '/home', point({ lat: 30.5678, lon: -39.4321 }))
+    expect(await where()).toEqual({ url: null, near: { lat: 30.6, lon: -39.4 } })
   })
 
   it('is told only roughly where Home is, and nowhere when there is none', async () => {

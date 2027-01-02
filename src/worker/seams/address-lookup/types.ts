@@ -1,12 +1,16 @@
-// The address-lookup seam (docs/adr/0005, decisions 6 and 8, and docs/adr/0010): the points an
-// address may mean, and the real things on the map that the words typed so far may mean.
+// The address-lookup seam (docs/adr/0005, decisions 6 and 8, docs/adr/0010 and 0011): the points
+// an address may mean, and the real things on the map that the words typed so far may mean.
 import type { LatLon } from '../../../shared/contracts/core.ts'
-import type { LookupMatch, Suggestion } from '../../../shared/contracts/start.ts'
+import type { FoundOnMap, LookupMatch } from '../../../shared/contracts/start.ts'
 
-/** A suggestion before the owner's list is asked whether it holds it already. */
-export interface FoundOnMap extends Omit<Suggestion, 'known'> {
-  /** The open map's own id for it, as a pull stores it (`way/2`). Null for an address. */
-  map_ref: string | null
+export type { FoundOnMap }
+
+/** What a search of the map is spared, when it is (docs/adr/0011). */
+export interface SuggestGiven {
+  /** What the device's own search of the map found for the words. Given, the map is not asked again. */
+  onMap?: FoundOnMap[]
+  /** Only exact addresses are wanted, as for a start point: the map is not asked at all. */
+  addressesOnly?: boolean
 }
 
 export interface AddressLookupSeam {
@@ -18,7 +22,13 @@ export interface AddressLookupSeam {
   /**
    * What the words typed so far may mean, the likeliest first: places by name, addresses, streets
    * and towns. `near` is a rough point to prefer answers around. Nothing found answers with an
-   * empty list. It throws when no service answers, and what it throws never holds the words.
+   * empty list. It throws when the map had to be asked and no service answers, and what it throws
+   * never holds the words.
    */
-  suggest(text: string, near: LatLon | null): Promise<FoundOnMap[]>
+  suggest(text: string, near: LatLon | null, given?: SuggestGiven): Promise<FoundOnMap[]>
+  /**
+   * Where a device asks the map's search itself (docs/adr/0011). Null where the fake answers: the
+   * device then asks the Worker, and no test or `pnpm dev` reaches an outside host.
+   */
+  searchUrl(): Promise<string | null>
 }

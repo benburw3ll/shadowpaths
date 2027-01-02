@@ -4,7 +4,7 @@
 // No route here takes an address or a point in its path, and no error repeats one.
 import { Hono } from 'hono'
 import type { LatLon, StartPoint } from '../../../shared/contracts/core.ts'
-import { LookupRequest, NewStartPoint, SuggestRequest, type LookupAnswer, type MapStyleAnswer, type StartPointsAnswer, type SuggestAnswer, type Suggestion } from '../../../shared/contracts/start.ts'
+import { LookupRequest, NewStartPoint, SuggestRequest, type LookupAnswer, type MapSearchAnswer, type MapStyleAnswer, type StartPointsAnswer, type SuggestAnswer, type Suggestion } from '../../../shared/contracts/start.ts'
 import { findDuplicate } from '../../core/duplicates.ts'
 import { roundPoint } from '../../core/geo.ts'
 import { type Db, type RowOf, type Write, applyWrites, insertRow } from '../../core/writes.ts'
@@ -62,15 +62,23 @@ async function knownAs(db: Db, found: FoundOnMap): Promise<Suggestion['known']> 
 }
 
 /**
+ * Where the device asks the map's search itself, and the rough point it is told to prefer answers
+ * around (docs/adr/0011). The search turns the Worker away, and answers a browser.
+ */
+routes.get('/map-search', async (c) => c.json({ url: await addressLookupSeam(c.env).searchUrl(), near: await roughlyHome(c.env.DB) } satisfies MapSearchAnswer))
+
+/**
  * The real things on the map that the words typed so far may mean, asked as the typing pauses
- * (docs/adr/0010). Nothing is kept or logged, and the search is told only roughly where Home is.
+ * (docs/adr/0010). The device sends what its own search of the map found, and this says which of
+ * them are in the list already and puts the exact addresses beside them (docs/adr/0011). Without
+ * that, the Worker asks the map, telling it only roughly where Home is. Nothing is kept or logged.
  */
 routes.post('/suggest', async (c) => {
-  const { text } = await readBody(c, SuggestRequest)
-  const near = await roughlyHome(c.env.DB)
+  const { text, on_map: onMap, addresses_only: addressesOnly } = await readBody(c, SuggestRequest)
+  const asksTheMap = onMap === undefined && !addressesOnly
   let found: FoundOnMap[]
   try {
-    found = await addressLookupSeam(c.env).suggest(text, near)
+    found = await addressLookupSeam(c.env).suggest(text, asksTheMap ? await roughlyHome(c.env.DB) : null, { onMap, addressesOnly })
   } catch {
     throw unavailable('The map search is not answering. Type the name, or drop a pin.')
   }

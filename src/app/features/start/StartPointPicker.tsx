@@ -4,8 +4,10 @@
 //   const add = useAddStartPoint()
 //   <StartPointPicker confirm="Start from here" busy={add.isPending} error={add.error} onPick={(p) => add.mutate(p)} />
 //
-// What the map has by the words typed so far is listed under the box (docs/adr/0010), and a pin
-// calls no lookup at all. An address that was found is confirmed by its words, with no map: a map
+// Once the words read like a street address, the exact addresses are listed under the box, with no
+// press of Look up. They come from the address lookup through the Worker: this device never sends
+// a start point's address to the map's search (docs/adr/0011). A pin calls no lookup at all. An
+// address that was found is confirmed by its words, with no map: a map
 // of it would tell the tile service where Home is (docs/adr/0005, decision 9). It opens there only
 // when the owner asks to move the pin.
 import { Check, House, MapPin, Pencil, Search } from 'lucide-react'
@@ -126,7 +128,7 @@ export function StartPointPicker({ confirm, label, busy, error, onPick, onStep }
               autoComplete="street-address"
               enterKeyHint="search"
             />
-            <MapMatches text={address} inset onPick={(found) => choose({ address: addressOf(found), lat: found.lat, lon: found.lon })} />
+            <MapMatches text={address} inset addressesOnly onPick={(found) => choose({ address: addressOf(found), lat: found.lat, lon: found.lon })} />
             <Button type="submit" kind="primary" size="large" wide icon={Search} busy={lookup.isPending}>
               {copy.lookUp}
             </Button>
